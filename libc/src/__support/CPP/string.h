@@ -14,9 +14,15 @@
 #include "hdr/func/realloc.h"
 #include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/algorithm.h"
+#include "src/__support/CPP/iterator.h"
+#include "src/__support/CPP/new.h"
 #include "src/__support/CPP/string_view.h"
+#include "src/__support/CPP/type_traits/conditional.h"
+#include "src/__support/CPP/type_traits/enable_if.h"
+#include "src/__support/CPP/type_traits/is_constant_evaluated.h"
 #include "src/__support/integer_to_string.h" // IntegerToString
 #include "src/__support/libc_assert.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h"
 #include "src/string/memory_utils/inline_memcpy.h"
@@ -26,155 +32,352 @@
 
 #include <stddef.h> // size_t
 
+#if __cplusplus >= 202002L
+#define LIBC_STRING_CONSTEXPR constexpr
+#else
+#define LIBC_STRING_CONSTEXPR
+#endif
+
 namespace LIBC_NAMESPACE_DECL {
 namespace cpp {
-namespace {
+namespace string_internal {
 
-char *realloc_or_die(char *ptr, size_t size) {
+LIBC_INLINE char *realloc_or_die(char *ptr, size_t size) {
   void *new_ptr = ::realloc(ptr, size);
-  // Out of memory: this is not handled in current implementation, so crash.
   LIBC_CRASH_ON_NULLPTR(new_ptr);
   return reinterpret_cast<char *>(new_ptr);
 }
 
-char *malloc_or_die(size_t size) { return realloc_or_die(nullptr, size); }
+LIBC_INLINE char *malloc_or_die(size_t size) {
+  return realloc_or_die(nullptr, size);
+}
 
-// Returns whether the address of a is less than or equal to the address of b.
+LIBC_INLINE LIBC_STRING_CONSTEXPR char *alloc_chars(size_t size) {
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated())
+    return new char[size]();
+#endif
+  return malloc_or_die(size);
+}
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR void free_chars(char *ptr) {
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated()) {
+    delete[] ptr;
+    return;
+  }
+#endif
+  ::free(ptr);
+}
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR void copy_chars(char *dst, const char *src,
+                                                  size_t n) {
+  if (n == 0)
+    return;
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated()) {
+    char_traits<char>::copy(dst, src, n);
+    return;
+  }
+#endif
+  inline_memcpy(dst, src, n);
+}
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR void move_chars(char *dst, const char *src,
+                                                  size_t n) {
+  if (n == 0)
+    return;
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated()) {
+    char_traits<char>::move(dst, src, n);
+    return;
+  }
+#endif
+  inline_memmove(dst, src, n);
+}
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR void fill_chars(char *dst, char ch,
+                                                  size_t n) {
+  if (n == 0)
+    return;
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated()) {
+    char_traits<char>::assign(dst, n, ch);
+    return;
+  }
+#endif
+  inline_memset(dst, static_cast<uint8_t>(ch), n);
+}
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR size_t str_len(const char *cstr) {
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated())
+    return char_traits<char>::length(cstr);
+#endif
+  return ::LIBC_NAMESPACE::internal::string_length(cstr);
+}
+
 LIBC_INLINE bool ptr_le(const char *a, const char *b) {
   return reinterpret_cast<uintptr_t>(a) <= reinterpret_cast<uintptr_t>(b);
 }
 
-// Whether the memory spanned by a and b have any overlap.
-LIBC_INLINE bool memory_overlaps(cpp::string_view a, cpp::string_view b) {
+LIBC_INLINE LIBC_STRING_CONSTEXPR bool memory_overlaps(cpp::string_view a,
+                                                       cpp::string_view b) {
+#if __cplusplus >= 202002L
+  if (cpp::is_constant_evaluated())
+    return true;
+#endif
   return !(ptr_le(b.data() + b.size(), a.data()) ||
            ptr_le(a.data() + a.size(), b.data()));
 }
 
-} // namespace
+template <bool IsConst> class StringIterator {
+public:
+  using iterator_category = random_access_iterator_tag;
+  using iterator_concept = contiguous_iterator_tag;
+  using value_type = char;
+  using difference_type = ptrdiff_t;
+  using pointer = conditional_t<IsConst, const char *, char *>;
+  using reference = conditional_t<IsConst, const char &, char &>;
 
-// This class mimics std::string but does not intend to be a full fledged
-// implementation. Most notably it does not provide support for character traits
-// nor custom allocator.
+private:
+  pointer ptr = nullptr;
+
+public:
+  LIBC_INLINE constexpr StringIterator() noexcept = default;
+  LIBC_INLINE constexpr explicit StringIterator(pointer p) noexcept : ptr(p) {}
+
+  template <bool WasConst, enable_if_t<IsConst && !WasConst, int> = 0>
+  LIBC_INLINE constexpr StringIterator(
+      const StringIterator<WasConst> &other) noexcept
+      : ptr(other.base()) {}
+
+  LIBC_INLINE constexpr pointer base() const noexcept { return ptr; }
+  LIBC_INLINE constexpr reference operator*() const noexcept { return *ptr; }
+  LIBC_INLINE constexpr pointer operator->() const noexcept { return ptr; }
+  LIBC_INLINE constexpr reference operator[](difference_type n) const noexcept {
+    return ptr[n];
+  }
+
+  LIBC_INLINE constexpr StringIterator &operator++() noexcept {
+    ++ptr;
+    return *this;
+  }
+  LIBC_INLINE constexpr StringIterator operator++(int) noexcept {
+    StringIterator tmp(*this);
+    ++ptr;
+    return tmp;
+  }
+  LIBC_INLINE constexpr StringIterator &operator--() noexcept {
+    --ptr;
+    return *this;
+  }
+  LIBC_INLINE constexpr StringIterator operator--(int) noexcept {
+    StringIterator tmp(*this);
+    --ptr;
+    return tmp;
+  }
+
+  LIBC_INLINE constexpr StringIterator &operator+=(difference_type n) noexcept {
+    ptr += n;
+    return *this;
+  }
+  LIBC_INLINE constexpr StringIterator &operator-=(difference_type n) noexcept {
+    ptr -= n;
+    return *this;
+  }
+  LIBC_INLINE constexpr StringIterator
+  operator+(difference_type n) const noexcept {
+    return StringIterator(ptr + n);
+  }
+  LIBC_INLINE friend constexpr StringIterator
+  operator+(difference_type n, StringIterator it) noexcept {
+    return StringIterator(it.ptr + n);
+  }
+  LIBC_INLINE constexpr StringIterator
+  operator-(difference_type n) const noexcept {
+    return StringIterator(ptr - n);
+  }
+  LIBC_INLINE friend constexpr difference_type
+  operator-(StringIterator a, StringIterator b) noexcept {
+    return a.ptr - b.ptr;
+  }
+
+  LIBC_INLINE friend constexpr bool operator==(StringIterator a,
+                                               StringIterator b) noexcept {
+    return a.ptr == b.ptr;
+  }
+  LIBC_INLINE friend constexpr bool operator!=(StringIterator a,
+                                               StringIterator b) noexcept {
+    return a.ptr != b.ptr;
+  }
+  LIBC_INLINE friend constexpr bool operator<(StringIterator a,
+                                              StringIterator b) noexcept {
+    return a.ptr < b.ptr;
+  }
+  LIBC_INLINE friend constexpr bool operator<=(StringIterator a,
+                                               StringIterator b) noexcept {
+    return a.ptr <= b.ptr;
+  }
+  LIBC_INLINE friend constexpr bool operator>(StringIterator a,
+                                              StringIterator b) noexcept {
+    return a.ptr > b.ptr;
+  }
+  LIBC_INLINE friend constexpr bool operator>=(StringIterator a,
+                                               StringIterator b) noexcept {
+    return a.ptr >= b.ptr;
+  }
+};
+
+} // namespace string_internal
+
 class string {
 private:
-  static constexpr char NULL_CHARACTER = '\0';
-  static constexpr char *get_empty_string() {
+  LIBC_INLINE_VAR static constexpr char NULL_CHARACTER = '\0';
+  LIBC_INLINE static constexpr char *get_empty_string() {
     return const_cast<char *>(&NULL_CHARACTER);
   }
 
-  // Backing data for the represented string.
-  // This may point to NULL_CHARACTER or a heap-allocated buffer.
-  char *buffer_ = get_empty_string();
-
-  // Size of the string represented in buffer_.
+  char *buffer_ = nullptr;
   size_t size_ = 0;
-
-  // The size of buffer_.
   size_t capacity_ = 0;
 
-  constexpr void reset_no_deallocate() {
-    buffer_ = get_empty_string();
+  LIBC_INLINE constexpr bool is_empty_buffer() const {
+    return buffer_ == nullptr;
+  }
+
+  LIBC_INLINE constexpr void reset_no_deallocate() {
+    buffer_ = nullptr;
     size_ = 0;
     capacity_ = 0;
   }
 
-  void set_size_and_add_null_character(size_t size) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void
+  set_size_and_add_null_character(size_t size) {
     size_ = size;
-    if (buffer_ != get_empty_string())
+    if (!is_empty_buffer())
       buffer_[size_] = NULL_CHARACTER;
   }
 
-  // Assigns the new buffer, capacity, and size to this string,
-  // freeing the current internal buffer.
-  void move_assign_from_buffer(char *new_buffer, size_t new_capacity,
-                               size_t new_size) {
-    if (buffer_ != get_empty_string())
-      ::free(buffer_);
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void
+  move_assign_from_buffer(char *new_buffer, size_t new_capacity,
+                          size_t new_size) {
+    if (!is_empty_buffer())
+      string_internal::free_chars(buffer_);
 
     buffer_ = new_buffer;
     size_ = new_size;
     capacity_ = new_capacity;
   }
 
-  // The size of the buffer that should be allocated for requested_capacity.
-  LIBC_INLINE static size_t amortized_capacity(size_t requested_capacity) {
-    size_t new_capacity = requested_capacity + 1; // +1 for the terminating '\0'
-
-    // We extend the capacity to amortize buffer_ reallocations.
-    // We choose to augment the value by 11 / 8, this is about +40% and division
-    // by 8 is cheap. We guard the extension so the operation doesn't overflow.
+  LIBC_INLINE static constexpr size_t
+  amortized_capacity(size_t requested_capacity) {
+    if (requested_capacity == SIZE_MAX)
+      __builtin_trap();
+    size_t new_capacity = requested_capacity + 1;
     if (new_capacity < SIZE_MAX / 11)
       new_capacity = new_capacity * 11 / 8;
     return new_capacity;
   }
 
-  // Replaces the current buffer with a new larger one that is the concatenation
-  // the first keep_prefix_size bytes of the current string, new_data, and the
-  // last keep_suffix_size bytes of the current string.
-  LIBC_INLINE void grow_and_replace(size_t keep_prefix_size,
-                                    cpp::string_view new_data,
-                                    size_t keep_suffix_size) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void
+  grow_and_replace(size_t keep_prefix_size, cpp::string_view new_data,
+                   size_t keep_suffix_size) {
     size_t new_size = keep_prefix_size + new_data.size() + keep_suffix_size;
     size_t new_capacity = amortized_capacity(new_size);
-    char *new_buffer = malloc_or_die(new_capacity);
+    char *new_buffer = string_internal::alloc_chars(new_capacity);
 
-    inline_memcpy(new_buffer, buffer_, keep_prefix_size);
-    inline_memcpy(new_buffer + keep_prefix_size, new_data.data(),
-                  new_data.size());
-    inline_memcpy(new_buffer + keep_prefix_size + new_data.size(),
-                  buffer_ + size_ - keep_suffix_size, keep_suffix_size);
+    if (keep_prefix_size > 0)
+      string_internal::copy_chars(new_buffer, data(), keep_prefix_size);
+    if (!new_data.empty())
+      string_internal::copy_chars(new_buffer + keep_prefix_size,
+                                  new_data.data(), new_data.size());
+    if (keep_suffix_size > 0)
+      string_internal::copy_chars(
+          new_buffer + keep_prefix_size + new_data.size(),
+          data() + size_ - keep_suffix_size, keep_suffix_size);
 
     move_assign_from_buffer(new_buffer, new_capacity, new_size);
     set_size_and_add_null_character(new_size);
   }
 
 public:
-  LIBC_INLINE constexpr string() {}
-  LIBC_INLINE string(const string &other) { this->operator+=(other); }
-  LIBC_INLINE constexpr string(string &&other)
+  using value_type = char;
+  using traits_type = char_traits<char>;
+  using size_type = size_t;
+  using difference_type = ptrdiff_t;
+  using reference = char &;
+  using const_reference = const char &;
+  using pointer = char *;
+  using const_pointer = const char *;
+  using iterator = string_internal::StringIterator<false>;
+  using const_iterator = string_internal::StringIterator<true>;
+
+  LIBC_INLINE_VAR static constexpr size_t npos = string_view::npos;
+
+  LIBC_INLINE constexpr string() = default;
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string(const string &other) {
+    this->operator+=(string_view(other.data(), other.size()));
+  }
+  LIBC_INLINE constexpr string(string &&other) noexcept
       : buffer_(other.buffer_), size_(other.size_), capacity_(other.capacity_) {
     other.reset_no_deallocate();
   }
-  LIBC_INLINE string(const char *cstr, size_t count) {
-    resize(count);
-    inline_memcpy(buffer_, cstr, count);
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string(const char *cstr, size_t count) {
+    if (count > 0) {
+      reserve(count);
+      string_internal::copy_chars(buffer_, cstr, count);
+      set_size_and_add_null_character(count);
+    }
   }
-  LIBC_INLINE explicit string(const string_view &view)
+  LIBC_INLINE explicit LIBC_STRING_CONSTEXPR string(const string_view &view)
       : string(view.data(), view.size()) {}
-  LIBC_INLINE string(const char *cstr)
-      : string(cstr, ::LIBC_NAMESPACE::internal::string_length(cstr)) {}
-  LIBC_INLINE string(size_t size_, char value) {
-    resize(size_);
-    static_assert(sizeof(char) == sizeof(uint8_t));
-    inline_memset((void *)buffer_, static_cast<uint8_t>(value), size_);
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string(const char *cstr)
+      : string(cstr, string_internal::str_len(cstr)) {}
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string(size_t count, char value) {
+    resize(count, value);
+  }
+  template <typename InputIt, enable_if_t<!is_integral_v<InputIt>, int> = 0>
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string(InputIt first, InputIt last) {
+    for (; first != last; ++first)
+      push_back(*first);
   }
 
-  LIBC_INLINE string &assign(cpp::string_view view) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &assign(cpp::string_view view) {
     if (view.empty()) {
       set_size_and_add_null_character(0);
       return *this;
     }
 
     if (capacity() < view.size()) {
-      grow_and_replace(/* keep_prefix_size= */ 0, view,
-                       /* keep_suffix_size= */ 0);
+      grow_and_replace(0, view, 0);
       return *this;
     }
 
-    inline_memmove(buffer_, view.data(), view.size());
+    string_internal::move_chars(buffer_, view.data(), view.size());
     set_size_and_add_null_character(view.size());
     return *this;
   }
 
-  LIBC_INLINE string &operator=(const string &other) { return assign(other); }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator=(const string &other) {
+    if (this == &other)
+      return *this;
+    return assign(string_view(other.data(), other.size()));
+  }
 
-  LIBC_INLINE string &operator=(char other) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator=(char other) {
     return assign(string_view(&other, 1));
   }
 
-  LIBC_INLINE string &operator=(string_view view) { return assign(view); }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator=(string_view view) {
+    return assign(view);
+  }
 
-  LIBC_INLINE string &operator=(string &&other) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator=(const char *cstr) {
+    return assign(string_view(cstr));
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator=(string &&other) noexcept {
     if (this == &other)
       return *this;
 
@@ -183,85 +386,112 @@ public:
     return *this;
   }
 
-  LIBC_INLINE ~string() {
-    if (buffer_ != get_empty_string())
-      ::free(buffer_);
+  LIBC_INLINE LIBC_STRING_CONSTEXPR ~string() {
+    if (!is_empty_buffer())
+      string_internal::free_chars(buffer_);
   }
 
-  // Returns the number of writable bytes in this string.
-  // Does not include the string-managed null terminator.
   LIBC_INLINE constexpr size_t capacity() const {
     if (capacity_ == 0)
       return 0;
     return capacity_ - 1;
   }
   LIBC_INLINE constexpr size_t size() const { return size_; }
+  LIBC_INLINE constexpr size_t length() const { return size_; }
   LIBC_INLINE constexpr bool empty() const { return size_ == 0; }
 
-  LIBC_INLINE constexpr const char *data() const { return buffer_; }
-  LIBC_INLINE char *data() { return buffer_; }
+  LIBC_INLINE constexpr const char *data() const {
+    return is_empty_buffer() ? &NULL_CHARACTER : buffer_;
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR char *data() {
+    return is_empty_buffer() ? get_empty_string() : buffer_;
+  }
 
-  LIBC_INLINE constexpr const char *begin() const { return data(); }
-  LIBC_INLINE char *begin() { return data(); }
+  LIBC_INLINE constexpr const_iterator begin() const {
+    return const_iterator(data());
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR iterator begin() {
+    return iterator(data());
+  }
+  LIBC_INLINE constexpr const_iterator cbegin() const {
+    return const_iterator(data());
+  }
 
-  LIBC_INLINE constexpr const char *end() const { return data() + size_; }
-  LIBC_INLINE char *end() { return data() + size_; }
+  LIBC_INLINE constexpr const_iterator end() const {
+    return const_iterator(data() + size_);
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR iterator end() {
+    return iterator(data() + size_);
+  }
+  LIBC_INLINE constexpr const_iterator cend() const {
+    return const_iterator(data() + size_);
+  }
 
   LIBC_INLINE constexpr const char &front() const { return data()[0]; }
-  LIBC_INLINE char &front() { return data()[0]; }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR char &front() { return data()[0]; }
 
   LIBC_INLINE constexpr const char &back() const { return data()[size_ - 1]; }
-  LIBC_INLINE char &back() { return data()[size_ - 1]; }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR char &back() { return data()[size_ - 1]; }
 
   LIBC_INLINE constexpr const char &operator[](size_t index) const {
     return data()[index];
   }
-  LIBC_INLINE char &operator[](size_t index) { return data()[index]; }
-
-  LIBC_INLINE const char *c_str() const { return data(); }
-
-  LIBC_INLINE operator string_view() const {
-    return string_view(buffer_, size_);
+  LIBC_INLINE LIBC_STRING_CONSTEXPR char &operator[](size_t index) {
+    return data()[index];
   }
 
-  LIBC_INLINE void reserve(size_t new_cap) {
+  LIBC_INLINE constexpr const char *c_str() const { return data(); }
+
+  LIBC_INLINE constexpr operator string_view() const {
+    return string_view(data(), size_);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void clear() noexcept {
+    set_size_and_add_null_character(0);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void reserve(size_t new_cap) {
     if (new_cap <= capacity())
       return;
     size_t allocation_size = amortized_capacity(new_cap);
 
-    if (buffer_ == get_empty_string()) {
-      buffer_ = malloc_or_die(allocation_size);
+#if __cplusplus >= 202002L
+    if (cpp::is_constant_evaluated()) {
+      char *new_buf = string_internal::alloc_chars(allocation_size);
+      if (size_ > 0)
+        string_internal::copy_chars(new_buf, data(), size_);
+      new_buf[size_] = NULL_CHARACTER;
+      move_assign_from_buffer(new_buf, allocation_size, size_);
+      return;
+    }
+#endif
+
+    if (is_empty_buffer()) {
+      buffer_ = string_internal::malloc_or_die(allocation_size);
       buffer_[0] = NULL_CHARACTER;
     } else {
-      buffer_ = realloc_or_die(buffer_, allocation_size);
+      buffer_ = string_internal::realloc_or_die(buffer_, allocation_size);
     }
 
     capacity_ = allocation_size;
   }
 
-  LIBC_INLINE void resize(size_t size) {
-    // Avoid growing out of the static empty string during `resize(0)`,
-    // which may happen in string constructors.
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void resize(size_t size, char fill = '\0') {
     if (size == size_)
       return;
 
-    if (size > capacity()) {
-      reserve(size);
+    if (size > size_) {
+      if (size > capacity())
+        reserve(size);
       const size_t size_extension = size - size_;
-      inline_memset(data() + size_, '\0', size_extension);
+      string_internal::fill_chars(buffer_ + size_, fill, size_extension);
     }
     set_size_and_add_null_character(size);
   }
 
-  // Releases the backing C-string.
-  //
-  // The returned pointer must be free'd by the caller.
-  // This is a non-standard extension to std::string.
   LIBC_INLINE char *release_c_str() {
-    if (buffer_ == get_empty_string()) {
-      // Ensure the buffer is heap allocated,
-      // so that it may later be passed to `free`.
-      char *res = malloc_or_die(1);
+    if (is_empty_buffer()) {
+      char *res = string_internal::malloc_or_die(1);
       res[0] = '\0';
       return res;
     }
@@ -271,95 +501,205 @@ public:
     return res;
   }
 
-  LIBC_INLINE string &append(cpp::string_view view) {
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &append(cpp::string_view view) {
     if (view.empty())
       return *this;
 
     if (capacity() - size_ < view.size()) {
-      grow_and_replace(/* keep_prefix_size= */ size_, view,
-                       /* keep_suffix_size= */ 0);
+      grow_and_replace(size_, view, 0);
       return *this;
     }
 
     size_t new_size = size_ + view.size();
-    inline_memcpy(buffer_ + size_, view.data(), view.size());
+    string_internal::copy_chars(buffer_ + size_, view.data(), view.size());
     set_size_and_add_null_character(new_size);
     return *this;
   }
 
-  LIBC_INLINE string &operator+=(string_view rhs) { return append(rhs); }
-
-  LIBC_INLINE string &operator+=(const char c) {
-    return append(string_view(&c, 1));
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &append(size_t count, char ch) {
+    for (size_t i = 0; i < count; ++i)
+      push_back(ch);
+    return *this;
   }
 
-  // Replaces the span [pos, pos + count) in this string with `str`.
-  LIBC_INLINE string &replace(size_t pos, size_t count, string_view str) {
-    LIBC_ASSERT(pos <= size_); // Out of bounds.
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void push_back(char ch) {
+    append(string_view(&ch, 1));
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR void pop_back() {
+    if (size_ > 0)
+      set_size_and_add_null_character(size_ - 1);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR iterator insert(const_iterator pos,
+                                                    char ch) {
+    size_t idx = static_cast<size_t>(pos - cbegin());
+    replace(idx, 0, string_view(&ch, 1));
+    return begin() + static_cast<ptrdiff_t>(idx);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &insert(size_t pos,
+                                                   string_view str) {
+    return replace(pos, 0, str);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string substr(size_t pos = 0,
+                                                  size_t count = npos) const {
+    return string(string_view(*this).substr(pos, count));
+  }
+
+  LIBC_INLINE constexpr size_t find(string_view sv, size_t pos = 0) const {
+    return string_view(*this).find(sv, pos);
+  }
+  LIBC_INLINE constexpr size_t find(char ch, size_t pos = 0) const {
+    return string_view(*this).find(ch, pos);
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator+=(string_view rhs) {
+    return append(rhs);
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator+=(const string &rhs) {
+    return append(string_view(rhs));
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator+=(const char *rhs) {
+    return append(string_view(rhs));
+  }
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &operator+=(const char c) {
+    push_back(c);
+    return *this;
+  }
+
+  LIBC_INLINE LIBC_STRING_CONSTEXPR string &replace(size_t pos, size_t count,
+                                                    string_view str) {
+    if (pos > size_)
+      __builtin_trap();
 
     count = min(count, size_ - pos);
     size_t new_size = str.size() + size_ - count;
 
     if (new_size > capacity()) {
-      grow_and_replace(/* keep_prefix_size= */ pos, str, size_ - pos - count);
+      grow_and_replace(pos, str, size_ - pos - count);
       return *this;
     }
 
-    // If the input references a section of this string that will be edited,
-    // fall back to a slow approach. libc++ implements this efficiently via
-    // pointer arithmetic. If self-referential replace is used frequently,
-    // this can be updated to avoid the extra temporary.
-    bool has_overlap =
-        memory_overlaps(str, string_view(buffer_ + pos, size_ - pos));
+    bool has_overlap = string_internal::memory_overlaps(
+        str, string_view(data() + pos, size_ - pos));
     string tmp;
     if (LIBC_UNLIKELY(has_overlap)) {
-      // Save str in a temp string, then update the view to reference it.
       tmp = str;
       str = tmp;
     }
 
     if (str.size() != count)
-      inline_memmove(buffer_ + pos + str.size(), buffer_ + pos + count,
-                     size_ - pos - count);
+      string_internal::move_chars(buffer_ + pos + str.size(),
+                                  buffer_ + pos + count, size_ - pos - count);
 
-    inline_memcpy(buffer_ + pos, str.data(), str.size());
+    string_internal::copy_chars(buffer_ + pos, str.data(), str.size());
     set_size_and_add_null_character(new_size);
     return *this;
   }
 };
 
-LIBC_INLINE bool operator==(const string &lhs, const string &rhs) {
+template <typename CharT, typename Traits = char_traits<CharT>>
+using basic_string = string;
+
+LIBC_INLINE constexpr bool operator==(const string &lhs, const string &rhs) {
   return string_view(lhs) == string_view(rhs);
 }
-LIBC_INLINE bool operator!=(const string &lhs, const string &rhs) {
-  return string_view(lhs) != string_view(rhs);
+LIBC_INLINE constexpr bool operator==(const string &lhs, const char *rhs) {
+  return string_view(lhs) == string_view(rhs);
 }
-LIBC_INLINE bool operator<(const string &lhs, const string &rhs) {
+LIBC_INLINE constexpr bool operator==(const char *lhs, const string &rhs) {
+  return string_view(lhs) == string_view(rhs);
+}
+
+LIBC_INLINE constexpr bool operator!=(const string &lhs, const string &rhs) {
+  return !(lhs == rhs);
+}
+LIBC_INLINE constexpr bool operator!=(const string &lhs, const char *rhs) {
+  return !(lhs == rhs);
+}
+LIBC_INLINE constexpr bool operator!=(const char *lhs, const string &rhs) {
+  return !(lhs == rhs);
+}
+
+LIBC_INLINE constexpr bool operator<(const string &lhs, const string &rhs) {
   return string_view(lhs) < string_view(rhs);
 }
-LIBC_INLINE bool operator<=(const string &lhs, const string &rhs) {
+LIBC_INLINE constexpr bool operator<=(const string &lhs, const string &rhs) {
   return string_view(lhs) <= string_view(rhs);
 }
-LIBC_INLINE bool operator>(const string &lhs, const string &rhs) {
+LIBC_INLINE constexpr bool operator>(const string &lhs, const string &rhs) {
   return string_view(lhs) > string_view(rhs);
 }
-LIBC_INLINE bool operator>=(const string &lhs, const string &rhs) {
+LIBC_INLINE constexpr bool operator>=(const string &lhs, const string &rhs) {
   return string_view(lhs) >= string_view(rhs);
 }
 
-LIBC_INLINE string operator+(const string &lhs, const string &rhs) {
-  string Tmp(lhs);
-  return Tmp += rhs;
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(const string &lhs,
+                                                   const string &rhs) {
+  string tmp(lhs);
+  tmp += rhs;
+  return tmp;
 }
-LIBC_INLINE string operator+(const string &lhs, const char *rhs) {
-  return lhs + string(rhs);
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(string &&lhs,
+                                                   const string &rhs) {
+  lhs += rhs;
+  return cpp::move(lhs);
 }
-LIBC_INLINE string operator+(const char *lhs, const string &rhs) {
-  return string(lhs) + rhs;
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(const string &lhs,
+                                                   string_view rhs) {
+  string tmp(lhs);
+  tmp += rhs;
+  return tmp;
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(string &&lhs,
+                                                   string_view rhs) {
+  lhs += rhs;
+  return cpp::move(lhs);
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(string_view lhs,
+                                                   const string &rhs) {
+  string tmp(lhs);
+  tmp += rhs;
+  return tmp;
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(const string &lhs,
+                                                   const char *rhs) {
+  string tmp(lhs);
+  tmp += string_view(rhs);
+  return tmp;
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(string &&lhs,
+                                                   const char *rhs) {
+  lhs += string_view(rhs);
+  return cpp::move(lhs);
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(const char *lhs,
+                                                   const string &rhs) {
+  string tmp(lhs);
+  tmp += rhs;
+  return tmp;
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(const string &lhs,
+                                                   char rhs) {
+  string tmp(lhs);
+  tmp.push_back(rhs);
+  return tmp;
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(string &&lhs, char rhs) {
+  lhs.push_back(rhs);
+  return cpp::move(lhs);
+}
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator+(char lhs,
+                                                   const string &rhs) {
+  string tmp(1, lhs);
+  tmp += rhs;
+  return tmp;
 }
 
 namespace internal {
-template <typename T> string to_dec_string(T value) {
+template <typename T> LIBC_INLINE string to_dec_string(T value) {
   const IntegerToString<T> buffer(value);
   return string(buffer.view());
 }
@@ -384,12 +724,34 @@ LIBC_INLINE string to_string(unsigned long long value) {
   return internal::to_dec_string<unsigned long long>(value);
 }
 
-// TODO: Support floating point
-// LIBC_INLINE string to_string(float value);
-// LIBC_INLINE string to_string(double value);
-// LIBC_INLINE string to_string(long double value);
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-literals"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wliteral-suffix"
+#endif
+
+inline namespace literals {
+inline namespace string_literals {
+
+LIBC_INLINE LIBC_STRING_CONSTEXPR string operator""s(const char *str,
+                                                     size_t len) {
+  return string(str, len);
+}
+
+} // namespace string_literals
+} // namespace literals
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 } // namespace cpp
 } // namespace LIBC_NAMESPACE_DECL
+
+#undef LIBC_STRING_CONSTEXPR
 
 #endif // LLVM_LIBC_SRC___SUPPORT_CPP_STRING_H

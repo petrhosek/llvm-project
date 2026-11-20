@@ -127,10 +127,10 @@ TEST(LlvmLibcSpanTest, InitializeEmpty) {
   ASSERT_EQ(s.size_bytes(), size_t(0));
   ASSERT_TRUE(s.empty());
   ASSERT_EQ(s.data(), nullptr);
-  ASSERT_EQ(s.begin(), s.end());
-  ASSERT_EQ(s.cbegin(), s.cend());
-  ASSERT_EQ(s.rbegin().base(), s.rend().base());
-  ASSERT_EQ(s.crbegin().base(), s.crend().base());
+  ASSERT_TRUE(s.begin() == s.end());
+  ASSERT_TRUE(s.cbegin() == s.cend());
+  ASSERT_TRUE(s.rbegin().base() == s.rend().base());
+  ASSERT_TRUE(s.crbegin().base() == s.crend().base());
   ASSERT_TRUE(s.rbegin() == s.rend());
   ASSERT_TRUE(s.crbegin() == s.crend());
 }
@@ -258,22 +258,22 @@ TEST(LlvmLibcSpanTest, InitializeFromMutable) {
 TEST(LlvmLibcSpanTest, DeductionGuides) {
   int c_arr[] = {1, 2, 3};
   span s_c_arr(c_arr);
-  static_assert(is_same_v<decltype(s_c_arr), span<int>>);
+  static_assert(is_same_v<decltype(s_c_arr), span<int, 3>>);
   ASSERT_EQ(s_c_arr.size(), size_t(3));
 
   const int CONST_C_ARR[] = {4, 5};
   span s_const_c_arr(CONST_C_ARR);
-  static_assert(is_same_v<decltype(s_const_c_arr), span<const int>>);
+  static_assert(is_same_v<decltype(s_const_c_arr), span<const int, 2>>);
   ASSERT_EQ(s_const_c_arr.size(), size_t(2));
 
   array<int, 4> cpp_arr = {1, 2, 3, 4};
   span s_cpp_arr(cpp_arr);
-  static_assert(is_same_v<decltype(s_cpp_arr), span<int>>);
+  static_assert(is_same_v<decltype(s_cpp_arr), span<int, 4>>);
   ASSERT_EQ(s_cpp_arr.size(), size_t(4));
 
   const array<int, 2> CONST_CPP_ARR = {7, 8};
   span s_const_cpp_arr(CONST_CPP_ARR);
-  static_assert(is_same_v<decltype(s_const_cpp_arr), span<const int>>);
+  static_assert(is_same_v<decltype(s_const_cpp_arr), span<const int, 2>>);
   ASSERT_EQ(s_const_cpp_arr.size(), size_t(2));
 
   int *ptr = c_arr;
@@ -289,6 +289,38 @@ TEST(LlvmLibcSpanTest, DeductionGuides) {
   span s_ptr_range(const_ptr, const_ptr + 2);
   static_assert(is_same_v<decltype(s_ptr_range), span<const int>>);
   ASSERT_EQ(s_ptr_range.size(), size_t(2));
+}
+
+TEST(LlvmLibcSpanTest, FixedExtentOperations) {
+  int arr[] = {10, 20, 30, 40};
+  span<int, 4> fixed(arr);
+  static_assert(decltype(fixed)::extent == 4);
+  ASSERT_EQ(fixed.size(), size_t(4));
+  ASSERT_EQ(fixed.size_bytes(), size_t(4) * sizeof(int));
+
+  auto head = fixed.first<2>();
+  static_assert(is_same_v<decltype(head), span<int, 2>>);
+  ASSERT_EQ(head[0], 10);
+  ASSERT_EQ(head[1], 20);
+
+  auto tail = fixed.last<2>();
+  static_assert(is_same_v<decltype(tail), span<int, 2>>);
+  ASSERT_EQ(tail[0], 30);
+  ASSERT_EQ(tail[1], 40);
+
+  auto mid = fixed.subspan<1, 2>();
+  static_assert(is_same_v<decltype(mid), span<int, 2>>);
+  ASSERT_EQ(mid[0], 20);
+  ASSERT_EQ(mid[1], 30);
+
+  span<int> dyn = fixed;
+  ASSERT_EQ(dyn.size(), size_t(4));
+  span<const int, 4> cfixed = fixed;
+  ASSERT_EQ(cfixed[3], 40);
+
+  span<int, 0> zero_fixed;
+  ASSERT_TRUE(zero_fixed.empty());
+  ASSERT_EQ(zero_fixed.size(), size_t(0));
 }
 
 TEST(LlvmLibcSpanTest, Assign) {
@@ -376,11 +408,12 @@ TEST(LlvmLibcSpanTest, IteratorsAndReverseIterators) {
   Pair pairs[] = {{1, 10}, {2, 20}, {3, 30}};
   span<Pair> s(pairs);
 
-  static_assert(is_same_v<decltype(s.begin()), Pair *>);
-  static_assert(is_same_v<decltype(s.cbegin()), const Pair *>);
+  static_assert(is_same_v<decltype(s.begin()), span<Pair>::iterator>);
+  static_assert(is_same_v<decltype(s.cbegin()), span<Pair>::const_iterator>);
+  static_assert(is_same_v<span<Pair>::iterator::difference_type, ptrdiff_t>);
 
-  ASSERT_EQ(s.cbegin(), static_cast<const Pair *>(&pairs[0]));
-  ASSERT_EQ(s.cend(), static_cast<const Pair *>(&pairs[0] + 3));
+  ASSERT_EQ(s.cbegin().base(), static_cast<const Pair *>(&pairs[0]));
+  ASSERT_EQ(s.cend().base(), static_cast<const Pair *>(&pairs[0] + 3));
 
   auto rit = s.rbegin();
   ASSERT_EQ(rit->first, 3);
@@ -400,13 +433,13 @@ TEST(LlvmLibcSpanTest, IteratorsAndReverseIterators) {
 
   ++rit;
   --rit;
-  ASSERT_EQ(rit.base(), s.rbegin().base());
+  ASSERT_TRUE(rit.base() == s.rbegin().base());
   ASSERT_TRUE(rit == s.rbegin());
   ASSERT_EQ(s.rend() - s.rbegin(), ptrdiff_t(3));
 
   // Implicit conversion from reverse_iterator to const_reverse_iterator.
   span<Pair>::const_reverse_iterator crit = s.rbegin();
-  ASSERT_EQ(crit.base(), s.crbegin().base());
+  ASSERT_TRUE(crit.base() == s.crbegin().base());
   ASSERT_TRUE(crit == s.crbegin());
   ASSERT_TRUE(crit != s.crend());
   ASSERT_EQ((crit + 2)->first, 1);

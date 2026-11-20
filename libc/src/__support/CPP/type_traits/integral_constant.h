@@ -17,7 +17,10 @@ namespace cpp {
 // integral_constant
 template <typename T, T v> struct integral_constant {
   using value_type = T;
+  using type = integral_constant;
   LIBC_INLINE_VAR static constexpr T value = v;
+  LIBC_INLINE constexpr operator value_type() const noexcept { return value; }
+  LIBC_INLINE constexpr value_type operator()() const noexcept { return value; }
 };
 
 } // namespace cpp

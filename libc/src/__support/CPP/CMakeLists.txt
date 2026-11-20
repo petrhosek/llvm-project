@@ -2,6 +2,11 @@ add_header_library(
   algorithm
   HDRS
     algorithm.h
+  DEPENDS
+    .initializer_list
+    .utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -10,6 +15,8 @@ add_header_library(
     array.h
   DEPENDS
     .iterator
+    .type_traits
+    .utility
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )
@@ -56,10 +63,21 @@ add_header_library(
 )
 
 add_header_library(
+  initializer_list
+  HDRS
+    initializer_list.h
+  DEPENDS
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   functional
   HDRS
     functional.h
   DEPENDS
+    .string_view
+    .tuple
     .type_traits
     .utility
     libc.hdr.stdint_proxy
@@ -73,6 +91,7 @@ add_header_library(
     iterator.h
   DEPENDS
     .type_traits
+    .utility
     libc.hdr.types.size_t
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
@@ -105,6 +124,7 @@ add_header_library(
     .iterator
     .limits
     .type_traits
+    .utility
     libc.hdr.types.size_t
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
@@ -116,6 +136,8 @@ add_header_library(
   HDRS
     string_view.h
   DEPENDS
+    .iterator
+    .limits
     libc.src.__support.common
 )
 
@@ -125,7 +147,10 @@ add_header_library(
     string.h
   DEPENDS
     .algorithm
+    .iterator
+    .new
     .string_view
+    .type_traits
     libc.hdr.func.free
     libc.hdr.func.malloc
     libc.hdr.func.realloc
@@ -133,6 +158,8 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.integer_to_string
     libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.null_check
     libc.src.string.memory_utils.inline_memcpy
     libc.src.string.memory_utils.inline_memmove
@@ -170,6 +197,7 @@ add_header_library(
   type_traits
   HDRS
     type_traits.h
+    type_traits/add_cv.h
     type_traits/add_lvalue_reference.h
     type_traits/add_pointer.h
     type_traits/add_rvalue_reference.h
@@ -179,7 +207,9 @@ add_header_library(
     type_traits/conditional.h
     type_traits/decay.h
     type_traits/enable_if.h
+    type_traits/extended_traits.h
     type_traits/false_type.h
+    type_traits/has_unique_object_representations.h
     type_traits/integral_constant.h
     type_traits/invoke_result.h
     type_traits/invoke.h
@@ -193,6 +223,8 @@ add_header_library(
     type_traits/is_constant_evaluated.h
     type_traits/is_constructible.h
     type_traits/is_convertible.h
+    type_traits/is_copy_assignable.h
+    type_traits/is_copy_constructible.h
     type_traits/is_destructible.h
     type_traits/is_enum.h
     type_traits/is_fixed_point.h
@@ -201,6 +233,8 @@ add_header_library(
     type_traits/is_integral.h
     type_traits/is_lvalue_reference.h
     type_traits/is_member_pointer.h
+    type_traits/is_move_assignable.h
+    type_traits/is_move_constructible.h
     type_traits/is_null_pointer.h
     type_traits/is_object.h
     type_traits/is_pointer.h
@@ -221,6 +255,7 @@ add_header_library(
     type_traits/remove_cv.h
     type_traits/remove_cvref.h
     type_traits/remove_extent.h
+    type_traits/remove_pointer.h
     type_traits/remove_reference.h
     type_traits/true_type.h
     type_traits/type_identity.h
@@ -238,14 +273,20 @@ add_header_library(
   utility
   HDRS
     utility.h
+    utility/construct_at.h
     utility/declval.h
+    utility/exchange.h
     utility/forward.h
     utility/in_place.h
     utility/integer_sequence.h
     utility/move.h
+    utility/pair.h
     utility/swap.h
   DEPENDS
+    .type_traits
     libc.hdr.types.size_t
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -259,6 +300,8 @@ add_header_library(
   HDRS
     expected.h
   DEPENDS
+    .type_traits
+    .utility
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -286,6 +329,7 @@ add_object_library(
   HDRS
     new.h
   DEPENDS
+    .utility
     libc.hdr.func.free
     libc.hdr.func.malloc
     libc.hdr.func.aligned_alloc
@@ -307,7 +351,10 @@ add_header_library(
   HDRS
     tuple.h
   DEPENDS
+    .type_traits
     .utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(

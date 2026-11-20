@@ -16,11 +16,108 @@
 #include "test/UnitTest/Test.h"
 
 using LIBC_NAMESPACE::cpp::expected;
+using LIBC_NAMESPACE::cpp::failed;
+using LIBC_NAMESPACE::cpp::ok;
 using LIBC_NAMESPACE::cpp::unexpected;
+
+namespace {
+struct MoveOnlyTracker {
+  int val;
+  int *dtor_count;
+
+  constexpr MoveOnlyTracker(int v, int *cnt) : val(v), dtor_count(cnt) {}
+  MoveOnlyTracker(const MoveOnlyTracker &) = delete;
+  MoveOnlyTracker &operator=(const MoveOnlyTracker &) = delete;
+  constexpr MoveOnlyTracker(MoveOnlyTracker &&other) noexcept
+      : val(other.val), dtor_count(other.dtor_count) {
+    other.val = -1;
+    other.dtor_count = nullptr;
+  }
+  constexpr MoveOnlyTracker &operator=(MoveOnlyTracker &&other) noexcept {
+    if (this != &other) {
+      if (dtor_count)
+        ++(*dtor_count);
+      val = other.val;
+      dtor_count = other.dtor_count;
+      other.val = -1;
+      other.dtor_count = nullptr;
+    }
+    return *this;
+  }
+  ~MoveOnlyTracker() {
+    if (dtor_count)
+      ++(*dtor_count);
+  }
+};
+} // namespace
 
 TEST(LlvmLibcExpectedTest, Unexpected) {
   unexpected<int> u1(42);
   ASSERT_EQ(u1.error(), 42);
+  unexpected u2{99};
+  ASSERT_EQ(u2.error(), 99);
+}
+
+TEST(LlvmLibcExpectedTest, OkAndFailedTags) {
+  static_assert(
+      LIBC_NAMESPACE::cpp::is_same_v<expected<int, failed>::value_type, int>);
+  static_assert(
+      LIBC_NAMESPACE::cpp::is_same_v<expected<int, failed>::error_type,
+                                     failed>);
+
+  expected<int, failed> good = ok(77);
+  ASSERT_TRUE(good.has_value());
+  ASSERT_EQ(*good, 77);
+
+  expected<int, failed> bad = unexpected{failed{}};
+  ASSERT_FALSE(bad.has_value());
+
+  expected<void, failed> vgood = ok();
+  ASSERT_TRUE(vgood.has_value());
+}
+
+TEST(LlvmLibcExpectedTest, MoveOnlyNonTrivialTypes) {
+  int val_dtors = 0;
+  int err_dtors = 0;
+  {
+    expected<MoveOnlyTracker, MoveOnlyTracker> res(
+        LIBC_NAMESPACE::cpp::in_place, 55, &val_dtors);
+    ASSERT_TRUE(res.has_value());
+    ASSERT_EQ(res->val, 55);
+
+    expected<MoveOnlyTracker, MoveOnlyTracker> moved(
+        static_cast<expected<MoveOnlyTracker, MoveOnlyTracker> &&>(res));
+    ASSERT_TRUE(moved.has_value());
+    ASSERT_EQ(moved->val, 55);
+
+    moved = unexpected<MoveOnlyTracker>(MoveOnlyTracker(404, &err_dtors));
+    ASSERT_FALSE(moved.has_value());
+    ASSERT_EQ(moved.error().val, 404);
+    ASSERT_EQ(val_dtors, 1);
+    ASSERT_EQ(err_dtors, 0);
+  }
+  ASSERT_EQ(val_dtors, 1);
+  ASSERT_EQ(err_dtors, 1);
+}
+
+TEST(LlvmLibcExpectedTest, MoveOnlyOptional) {
+  static_assert(LIBC_NAMESPACE::cpp::is_same_v<
+                LIBC_NAMESPACE::cpp::optional<MoveOnlyTracker>::value_type,
+                MoveOnlyTracker>);
+  static_assert(!LIBC_NAMESPACE::cpp::is_copy_constructible_v<
+                LIBC_NAMESPACE::cpp::optional<MoveOnlyTracker>>);
+  int dtors = 0;
+  {
+    auto make_opt = [&]() -> LIBC_NAMESPACE::cpp::optional<MoveOnlyTracker> {
+      LIBC_NAMESPACE::cpp::optional<MoveOnlyTracker> needed(
+          LIBC_NAMESPACE::cpp::in_place, 88, &dtors);
+      return needed;
+    };
+    auto got = make_opt();
+    ASSERT_TRUE(got.has_value());
+    ASSERT_EQ(got->val, 88);
+  }
+  ASSERT_EQ(dtors, 1);
 }
 
 TEST(LlvmLibcExpectedTest, ValueConstruction) {

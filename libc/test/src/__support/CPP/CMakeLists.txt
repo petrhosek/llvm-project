@@ -247,3 +247,15 @@ if(LIBC_COMPILER_HAS_EXT_VECTOR_TYPE)
       libc.src.__support.CPP.simd
   )
 endif()
+
+add_libc_test(
+  pair_exchange_test
+  SUITE
+    libc-cpp-utils-tests
+  SRCS
+    pair_exchange_test.cpp
+  DEPENDS
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.utility
+)
+

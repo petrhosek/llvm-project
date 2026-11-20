@@ -10,6 +10,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_CPP_NEW_H
 
 #include "hdr/func/free.h"
+#include "src/__support/CPP/utility/construct_at.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/macro-utils.h"
@@ -17,19 +18,26 @@
 
 #include <stddef.h> // For size_t
 
+#if defined(LIBC_FULL_BUILD) ||                                                \
+    (defined(__STDC_HOSTED__) && !__STDC_HOSTED__) ||                          \
+    __has_include(<llvm-libc-macros/features-macros.h>) ||                     \
+    !__has_include(<new>)
 // Defining members in the std namespace is not preferred. But, we do it here
 // so that we can use it to define the operator new which takes std::align_val_t
 // argument.
+// NOLINTBEGIN(llvmlibc-implementation-in-namespace)
 namespace std {
 
 enum class align_val_t : size_t {};
 
 } // namespace std
+// NOLINTEND(llvmlibc-implementation-in-namespace)
+#endif // !__has_include(<new>)
 
 namespace LIBC_NAMESPACE_DECL {
 namespace cpp {
 
-template <class T> [[nodiscard]] constexpr T *launder(T *p) {
+template <class T> [[nodiscard]] LIBC_INLINE constexpr T *launder(T *p) {
 #ifndef LIBC_COMPILER_IS_MSVC
   static_assert(__has_builtin(__builtin_launder),
                 "cpp::launder requires __builtin_launder");
@@ -39,10 +47,6 @@ template <class T> [[nodiscard]] constexpr T *launder(T *p) {
 
 } // namespace cpp
 } // namespace LIBC_NAMESPACE_DECL
-
-LIBC_INLINE void *operator new(size_t, void *p) noexcept { return p; }
-
-LIBC_INLINE void *operator new[](size_t, void *p) noexcept { return p; }
 
 // The ideal situation would be to define the various flavors of operator delete
 // inline like we do with operator new above. However, since we need operator

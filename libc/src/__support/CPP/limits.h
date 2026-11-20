@@ -27,6 +27,8 @@ template <typename T> struct numeric_limits_impl<T, true> {
   LIBC_INLINE_VAR static constexpr int digits =
       (CHAR_BIT * sizeof(T)) - is_signed;
 
+  LIBC_INLINE_VAR static constexpr int digits10 = (digits * 30103) / 100000;
+
   LIBC_INLINE static constexpr T min() {
     if constexpr (is_signed) {
       return T(T(1) << digits);

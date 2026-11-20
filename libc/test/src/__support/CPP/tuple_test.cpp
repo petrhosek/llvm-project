@@ -69,3 +69,29 @@ TEST(LlvmLibcTupleTest, RvalueAssignment) {
   EXPECT_EQ(get<0>(t), 9);
   EXPECT_FP_EQ(get<1>(t), 9.5);
 }
+
+TEST(LlvmLibcTupleTest, ForwardAsTupleApplyAndIgnore) {
+  int x = 10;
+  auto ft = forward_as_tuple(x, 20);
+  get<0>(ft) = 15;
+  EXPECT_EQ(x, 15);
+
+  int sum = apply([](int a, int b) { return a + b; }, make_tuple(17, 25));
+  EXPECT_EQ(sum, 42);
+
+  int y = 0;
+  tie(ignore, y) = make_tuple(123, 456);
+  EXPECT_EQ(y, 456);
+
+  const auto ct = make_tuple(3, 4);
+  const auto &[cx, cy] = ct;
+  EXPECT_EQ(cx, 3);
+  EXPECT_EQ(cy, 4);
+
+  int lhs = 11;
+  auto cat_fwd = tuple_cat(forward_as_tuple(lhs, 22), make_tuple(33));
+  get<0>(cat_fwd) = 44;
+  EXPECT_EQ(lhs, 44);
+  EXPECT_EQ(get<1>(cat_fwd), 22);
+  EXPECT_EQ(get<2>(cat_fwd), 33);
+}

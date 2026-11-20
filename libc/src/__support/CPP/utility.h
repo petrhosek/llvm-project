@@ -14,11 +14,14 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_CPP_UTILITY_H
 #define LLVM_LIBC_SRC___SUPPORT_CPP_UTILITY_H
 
+#include "src/__support/CPP/utility/construct_at.h"
 #include "src/__support/CPP/utility/declval.h"
+#include "src/__support/CPP/utility/exchange.h"
 #include "src/__support/CPP/utility/forward.h"
 #include "src/__support/CPP/utility/in_place.h"
 #include "src/__support/CPP/utility/integer_sequence.h"
 #include "src/__support/CPP/utility/move.h"
+#include "src/__support/CPP/utility/pair.h"
 #include "src/__support/CPP/utility/swap.h"
 
 #endif // LLVM_LIBC_SRC___SUPPORT_CPP_UTILITY_H
