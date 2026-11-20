@@ -61,6 +61,7 @@ add_subdirectory(spawn)
 add_subdirectory(pwd)
 
 if(${LIBC_TARGET_OS} STREQUAL "linux")
+  add_subdirectory(dlfcn)
   add_subdirectory(pthread)
   add_subdirectory(semaphore)
   add_subdirectory(syslog)

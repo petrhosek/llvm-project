@@ -17,9 +17,11 @@ add_entrypoint_object(
   HDRS
     dl_iterate_phdr.h
   DEPENDS
+    libc.hdr.elf_proxy
+    libc.hdr.link_macros
     libc.hdr.stdint_proxy
-    libc.include.elf
-    libc.include.llvm-libc-macros.link_macros
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.linux.auxv
+    libc.src.dlfcn.dl_runtime_state
+    libc.src.errno.errno
 )

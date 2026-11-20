@@ -7,22 +7,21 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation of dladdr
+/// Implementation of dladdr.
 ///
 //===----------------------------------------------------------------------===//
 
-#include "dladdr.h"
+#include "src/dlfcn/dladdr.h"
 
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
+#include "src/dlfcn/dl_runtime_state.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
-// TODO: https:// github.com/llvm/llvm-project/issues/97929
 LLVM_LIBC_FUNCTION(int, dladdr,
-                   ([[maybe_unused]] const void *__restrict addr,
-                    [[maybe_unused]] Dl_info *__restrict info)) {
-  return 0; // Returns 0 on fail, nonzero on success.
+                   (const void *__restrict addr, Dl_info *__restrict info)) {
+  return dl_runtime::addr(addr, info);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
