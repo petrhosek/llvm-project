@@ -65,6 +65,7 @@ add_subdirectory(google)
 add_subdirectory(linuxkernel)
 add_subdirectory(llvm)
 add_subdirectory(llvmlibc)
+add_subdirectory(llvmlibcmigrate)
 add_subdirectory(misc)
 add_subdirectory(modernize)
 if(CLANG_TIDY_ENABLE_STATIC_ANALYZER)
@@ -90,6 +91,7 @@ set(ALL_CLANG_TIDY_CHECKS
   clangTidyLinuxKernelModule
   clangTidyLLVMModule
   clangTidyLLVMLibcModule
+  clangTidyLLVMLibcMigrateModule
   clangTidyMiscModule
   clangTidyModernizeModule
   clangTidyObjCModule

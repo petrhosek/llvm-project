@@ -81,6 +81,8 @@ Name prefix            Description
 ``linuxkernel-``       Checks related to the Linux Kernel coding conventions.
 ``llvm-``              Checks related to the LLVM coding conventions.
 ``llvmlibc-``          Checks related to the LLVM-libc coding standards.
+``llvmlibcmigrate-``   Checks for migrating C++ code into freestanding
+                       LLVM-libc.
 ``misc-``              Checks that we didn't have a better category for.
 ``modernize-``         Checks that advocate usage of modern (currently
                        "modern" means "C++11") language constructs.

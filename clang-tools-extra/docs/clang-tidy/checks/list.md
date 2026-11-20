@@ -22,6 +22,7 @@ google/*
 linuxkernel/*
 llvm/*
 llvmlibc/*
+llvmlibcmigrate/*
 misc/*
 modernize/*
 mpi/*
@@ -265,6 +266,10 @@ readability/*
 | {doc}`llvmlibc-implementation-in-namespace <llvmlibc/implementation-in-namespace>` |  |
 | {doc}`llvmlibc-inline-function-decl <llvmlibc/inline-function-decl>` | Yes |
 | {doc}`llvmlibc-restrict-system-libc-headers <llvmlibc/restrict-system-libc-headers>` | Yes |
+| {doc}`llvmlibcmigrate-header-guard <llvmlibcmigrate/header-guard>` | Yes |
+| {doc}`llvmlibcmigrate-inline-decl <llvmlibcmigrate/inline-decl>` | Yes |
+| {doc}`llvmlibcmigrate-license-header <llvmlibcmigrate/license-header>` | Yes |
+| {doc}`llvmlibcmigrate-namespace <llvmlibcmigrate/namespace>` | Yes |
 | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`misc-confusable-identifiers <misc/confusable-identifiers>` |  |
 | {doc}`misc-const-correctness <misc/const-correctness>` | Yes |

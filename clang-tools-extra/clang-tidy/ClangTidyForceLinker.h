@@ -90,6 +90,11 @@ extern volatile int LLVMLibcModuleAnchorSource;
 [[maybe_unused]] static int LLVMLibcModuleAnchorDestination =
     LLVMLibcModuleAnchorSource;
 
+// This anchor is used to force the linker to link the LLVMLibcMigrateModule.
+extern volatile int LLVMLibcMigrateModuleAnchorSource;
+[[maybe_unused]] static int LLVMLibcMigrateModuleAnchorDestination =
+    LLVMLibcMigrateModuleAnchorSource;
+
 // This anchor is used to force the linker to link the MiscModule.
 extern volatile int MiscModuleAnchorSource;
 [[maybe_unused]] static int MiscModuleAnchorDestination =

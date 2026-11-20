@@ -163,6 +163,31 @@ infrastructure are described first, followed by tool-specific sections.
 
   Detects malformed regex patterns defined in a single string literal.
 
+- New {doc}`llvmlibcmigrate-header-guard
+  <clang-tidy/checks/llvmlibcmigrate/header-guard>` check.
+
+  Rewrites header guards to follow the `LLVM_LIBC_<PATH>_H` convention with
+  configurable path prefix mappings.
+
+- New {doc}`llvmlibcmigrate-inline-decl
+  <clang-tidy/checks/llvmlibcmigrate/inline-decl>` check.
+
+  Annotates header functions and variables with `LIBC_INLINE` and
+  `LIBC_INLINE_VAR`.
+
+- New {doc}`llvmlibcmigrate-license-header
+  <clang-tidy/checks/llvmlibcmigrate/license-header>` check.
+
+  Replaces non-LLVM leading copyright comments or missing headers with the
+  canonical LLVM `Apache-2.0 WITH LLVM-exception` license banner.
+
+- New {doc}`llvmlibcmigrate-namespace
+  <clang-tidy/checks/llvmlibcmigrate/namespace>` check.
+
+  Wraps migrated namespaces and file-scope declarations in
+  `namespace LIBC_NAMESPACE_DECL` and migrates `std::hash` specializations to
+  `cpp::hash`.
+
 - New {doc}`modernize-use-if-consteval
   <clang-tidy/checks/modernize/use-if-consteval>` check.
 
