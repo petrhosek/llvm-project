@@ -11,6 +11,7 @@
 #include "CppStdlibCheck.h"
 #include "FuchsiaApiCheck.h"
 #include "HeaderGuardCheck.h"
+#include "IdentifierNamingCheck.h"
 #include "InlineDeclCheck.h"
 #include "LicenseHeaderCheck.h"
 #include "NamespaceCheck.h"
@@ -27,6 +28,8 @@ public:
         "llvmlibcmigrate-fuchsia-api");
     CheckFactories.registerCheck<HeaderGuardCheck>(
         "llvmlibcmigrate-header-guard");
+    CheckFactories.registerCheck<IdentifierNamingCheck>(
+        "llvmlibcmigrate-identifier-naming");
     CheckFactories.registerCheck<InlineDeclCheck>(
         "llvmlibcmigrate-inline-decl");
     CheckFactories.registerCheck<LicenseHeaderCheck>(

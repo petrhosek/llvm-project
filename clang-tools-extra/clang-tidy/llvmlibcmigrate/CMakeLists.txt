@@ -8,6 +8,7 @@ add_clang_library(clangTidyLLVMLibcMigrateModule STATIC
   FuchsiaApiCheck.cpp
   HeaderGuardCheck.cpp
   HeaderMigrationUtils.cpp
+  IdentifierNamingCheck.cpp
   InlineDeclCheck.cpp
   LicenseHeaderCheck.cpp
   LLVMLibcMigrateTidyModule.cpp

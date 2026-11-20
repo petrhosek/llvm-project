@@ -269,6 +269,7 @@ readability/*
 | {doc}`llvmlibcmigrate-cpp-stdlib <llvmlibcmigrate/cpp-stdlib>` | Yes |
 | {doc}`llvmlibcmigrate-fuchsia-api <llvmlibcmigrate/fuchsia-api>` | Yes |
 | {doc}`llvmlibcmigrate-header-guard <llvmlibcmigrate/header-guard>` | Yes |
+| {doc}`llvmlibcmigrate-identifier-naming <llvmlibcmigrate/identifier-naming>` | Yes |
 | {doc}`llvmlibcmigrate-inline-decl <llvmlibcmigrate/inline-decl>` | Yes |
 | {doc}`llvmlibcmigrate-license-header <llvmlibcmigrate/license-header>` | Yes |
 | {doc}`llvmlibcmigrate-namespace <llvmlibcmigrate/namespace>` | Yes |

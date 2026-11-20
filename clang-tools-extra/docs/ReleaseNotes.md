@@ -183,6 +183,12 @@ infrastructure are described first, followed by tool-specific sections.
   Rewrites header guards to follow the `LLVM_LIBC_<PATH>_H` convention with
   configurable path prefix mappings.
 
+- New {doc}`llvmlibcmigrate-identifier-naming
+  <clang-tidy/checks/llvmlibcmigrate/identifier-naming>` check.
+
+  Migrates identifier naming across concrete and C++20/23 dependent template
+  and concept ASTs to `llvm-libc` naming conventions with collision resolution.
+
 - New {doc}`llvmlibcmigrate-inline-decl
   <clang-tidy/checks/llvmlibcmigrate/inline-decl>` check.
 
