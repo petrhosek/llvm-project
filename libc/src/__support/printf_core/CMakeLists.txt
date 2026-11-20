@@ -202,8 +202,28 @@ add_header_library(
     libc.hdr.func.malloc
     libc.hdr.func.free
     libc.hdr.func.realloc
+    libc.src.__support.CPP.limits
     libc.src.__support.arg_list
     libc.src.__support.error_or
+    libc.src.__support.printf_core.printf_main
+    libc.src.__support.printf_core.writer
+)
+
+add_header_library(
+  printf_to_callback
+  HDRS
+    printf_to_callback.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.functional
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.utility
+    libc.src.__support.arg_list
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
     libc.src.__support.printf_core.printf_main
     libc.src.__support.printf_core.writer
 )

@@ -24,3 +24,25 @@ if(TARGET ${target_path})
       ${target_path}
   )
 endif()
+
+set(target_posix_syscalls libc.src.__support.OSUtil.${LIBC_TARGET_OS}.posix_syscalls)
+if(TARGET ${target_posix_syscalls})
+  add_header_library(
+    posix_syscalls
+    HDRS
+      posix_syscalls.h
+    DEPENDS
+      ${target_posix_syscalls}
+      libc.src.__support.macros.properties.os
+  )
+
+  add_header_library(
+    unique_fd
+    HDRS
+      unique_fd.h
+    DEPENDS
+      .posix_syscalls
+      libc.src.__support.macros.attributes
+      libc.src.__support.macros.config
+  )
+endif()

@@ -173,9 +173,63 @@ add_header_library(
     libc.hdr.func.malloc
     libc.hdr.types.size_t
     libc.src.__support.common
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.unique_ptr
+    libc.src.__support.CPP.utility
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.properties.os
+)
+
+add_header_library(
+  alloc_checker_vector
+  HDRS
+    alloc_checker_vector.h
+  DEPENDS
+    .alloc_checker
+    .libc_assert
+    libc.hdr.func.free
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.iterator
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.new
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  heap_array
+  HDRS
+    heap_array.h
+  DEPENDS
+    .alloc_checker
+    .libc_assert
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.cstddef
+    libc.src.__support.CPP.iterator
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.new
+    libc.src.__support.CPP.utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  intrusive_containers
+  HDRS
+    intrusive_containers.h
+  DEPENDS
+    .libc_assert
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.iterator
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.unique_ptr
+    libc.src.__support.CPP.utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -572,3 +626,9 @@ endif()
 if(LLVM_LIBC_FULL_BUILD)
   add_subdirectory(regex)
 endif()
+
+foreach(ld_support_dir symbolizer_markup trivial_allocator elfldltl ld)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${ld_support_dir}/CMakeLists.txt)
+    add_subdirectory(${ld_support_dir})
+  endif()
+endforeach()

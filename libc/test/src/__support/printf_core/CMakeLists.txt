@@ -37,3 +37,17 @@ add_libc_test(
     libc.src.__support.printf_core.writer
     libc.src.__support.printf_core.core_structs
 )
+
+add_libc_test(
+  printf_to_callback_test
+  SUITE
+    libc-support-tests
+  SRCS
+    printf_to_callback_test.cpp
+  DEPENDS
+    libc.hdr.func.free
+    libc.src.__support.CPP.string
+    libc.src.__support.CPP.string_view
+    libc.src.__support.printf_core.printf_to_callback
+    libc.src.__support.printf_core.vasprintf_internal
+)

@@ -64,3 +64,9 @@ add_header_library(
   HDRS
     hardening.h
 )
+
+add_header_library(
+  asm
+  HDRS
+    asm.h
+)

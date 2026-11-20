@@ -138,6 +138,47 @@ add_libc_test(
 )
 
 add_libc_test(
+  alloc_checker_vector_test
+  SUITE
+    libc-support-tests
+  SRCS
+    alloc_checker_vector_test.cpp
+  DEPENDS
+    libc.src.__support.alloc_checker
+    libc.src.__support.alloc_checker_vector
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.new
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
+  heap_array_test
+  SUITE
+    libc-support-tests
+  SRCS
+    heap_array_test.cpp
+  DEPENDS
+    libc.src.__support.alloc_checker
+    libc.src.__support.heap_array
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.unique_ptr
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
+  intrusive_containers_test
+  SUITE
+    libc-support-tests
+  SRCS
+    intrusive_containers_test.cpp
+  DEPENDS
+    libc.src.__support.intrusive_containers
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.unique_ptr
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
   endian_internal_test
   SUITE
     libc-support-tests

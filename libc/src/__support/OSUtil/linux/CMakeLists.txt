@@ -147,3 +147,38 @@ add_object_library(
     libc.hdr.types.struct_timeval
     libc.hdr.types.time_t
 )
+
+add_header_library(
+  posix_syscalls
+  HDRS
+    posix_syscalls.h
+  DEPENDS
+    .auxv
+    .stat.stat_via_statx
+    .syscall_wrappers.close
+    .syscall_wrappers.exit_group
+    .syscall_wrappers.mmap
+    .syscall_wrappers.mprotect
+    .syscall_wrappers.munmap
+    .syscall_wrappers.open
+    .syscall_wrappers.pread
+    .syscall_wrappers.read
+    .syscall_wrappers.write
+    .syscall_wrappers.writev
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.sys_auxv_macros
+    libc.hdr.sys_mman_macros
+    libc.hdr.sys_stat_macros
+    libc.hdr.types.mode_t
+    libc.hdr.types.off_t
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_iovec
+    libc.hdr.types.struct_stat
+    libc.src.__support.StringUtil.platform_errors
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)

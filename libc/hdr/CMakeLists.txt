@@ -405,6 +405,22 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  dlfcn_macros
+  HDRS
+    dlfcn_macros.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-macros.dlfcn_macros
+)
+
+add_proxy_header_library(
+  inttypes_macros
+  HDRS
+    inttypes_macros.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-macros.inttypes_macros
+)
+
+add_proxy_header_library(
   link_macros
   HDRS
     link_macros.h

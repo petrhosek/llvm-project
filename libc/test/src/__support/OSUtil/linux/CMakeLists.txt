@@ -32,3 +32,18 @@ add_libc_test(
     libc.src.signal.sigaction
     libc.src.signal.raise
 )
+
+add_libc_test(
+  unique_fd_test
+  SUITE libc-osutil-tests
+  SRCS unique_fd_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.types.struct_stat
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.utility
+    libc.src.__support.OSUtil.posix_syscalls
+    libc.src.__support.OSUtil.unique_fd
+    libc.src.__support.libc_errno
+)

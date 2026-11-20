@@ -221,4 +221,29 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_NO_SANITIZE_OOB_ACCESS
 #endif
 
+#if __has_cpp_attribute(gnu::visibility)
+#define LIBC_DL_EXPORT [[gnu::visibility("default")]]
+#elif __has_attribute(visibility)
+#define LIBC_DL_EXPORT __attribute__((visibility("default")))
+#else
+#define LIBC_DL_EXPORT
+#endif
+
+#if defined(__clang__) && __has_attribute(capability)
+#define LIBC_THREAD_ANNOTATION_ATTR(x) __attribute__((x))
+#else
+#define LIBC_THREAD_ANNOTATION_ATTR(x)
+#endif
+
+#define LIBC_TA_CAPABILITY(x) LIBC_THREAD_ANNOTATION_ATTR(__capability__(x))
+#define LIBC_TA_GUARDED(x) LIBC_THREAD_ANNOTATION_ATTR(__guarded_by__(x))
+#define LIBC_TA_REQUIRES(...)                                                  \
+  LIBC_THREAD_ANNOTATION_ATTR(__requires_capability__(__VA_ARGS__))
+#define LIBC_TA_ACQUIRE(...)                                                   \
+  LIBC_THREAD_ANNOTATION_ATTR(__acquire_capability__(__VA_ARGS__))
+#define LIBC_TA_RELEASE(...)                                                   \
+  LIBC_THREAD_ANNOTATION_ATTR(__release_capability__(__VA_ARGS__))
+#define LIBC_TA_EXCLUDES(...)                                                  \
+  LIBC_THREAD_ANNOTATION_ATTR(__locks_excluded__(__VA_ARGS__))
+
 #endif // LLVM_LIBC_SRC___SUPPORT_MACROS_ATTRIBUTES_H

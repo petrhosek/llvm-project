@@ -40,3 +40,14 @@ add_proxy_header_library(
   FULL_BUILD_DEPENDS
     libc.include.llvm_libc_common_h
 )
+
+add_proxy_header_library(
+  putc
+  HDRS
+    putc.h
+  DEPENDS
+    libc.hdr.stdio_overlay
+  FULL_BUILD_DEPENDS
+    libc.hdr.types.FILE
+    libc.include.llvm_libc_common_h
+)

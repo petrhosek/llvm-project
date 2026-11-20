@@ -12,11 +12,14 @@
 #include "hdr/func/free.h"
 #include "hdr/func/malloc.h"
 #include "hdr/func/realloc.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/arg_list.h"
 #include "src/__support/error_or.h"
 #include "src/__support/printf_core/core_structs.h"
 #include "src/__support/printf_core/printf_main.h"
 #include "src/__support/printf_core/writer.h"
+
+#include <stdarg.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace printf_core {
@@ -46,9 +49,9 @@ LIBC_INLINE int overflow_write_resize_buffer(WriteBuffer<char> &wb,
 constexpr size_t DEFAULT_BUFFER_SIZE = 200;
 
 template <bool use_modular = false>
-LIBC_INLINE ErrorOr<size_t> vasprintf_internal(char **ret,
-                                               const char *__restrict format,
-                                               internal::ArgList args) {
+LIBC_INLINE ErrorOr<size_t>
+vasprintf_internal(char **ret, const char *__restrict format,
+                   ::LIBC_NAMESPACE::internal::ArgList args) {
   char init_buff_on_stack[DEFAULT_BUFFER_SIZE];
   printf_core::Writer writer = printf_core::make_writer(
       init_buff_on_stack, DEFAULT_BUFFER_SIZE, &overflow_write_resize_buffer,
@@ -75,6 +78,20 @@ LIBC_INLINE ErrorOr<size_t> vasprintf_internal(char **ret,
   }
   (*ret)[ret_val.value()] = '\0';
   return ret_val;
+}
+
+LIBC_INLINE int vasprintf_compat(char **ret, const char *__restrict format,
+                                 va_list vlist) {
+  ::LIBC_NAMESPACE::internal::ArgList args(vlist);
+  ErrorOr<size_t> result = vasprintf_internal(ret, format, args);
+  if (!result.has_value())
+    return -1;
+  if (result.value() > static_cast<size_t>(cpp::numeric_limits<int>::max())) {
+    ::free(*ret);
+    *ret = nullptr;
+    return -1;
+  }
+  return static_cast<int>(result.value());
 }
 } // namespace printf_core
 } // namespace LIBC_NAMESPACE_DECL
