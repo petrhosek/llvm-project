@@ -171,3 +171,7 @@ foreach(target IN LISTS startup_components)
     RENAME $<TARGET_PROPERTY:${fq_target_name},OUTPUT_NAME>
     COMPONENT libc)
 endforeach()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ld_startup/CMakeLists.txt")
+  add_subdirectory(ld_startup)
+endif()
