@@ -266,6 +266,8 @@ readability/*
 | {doc}`llvmlibc-implementation-in-namespace <llvmlibc/implementation-in-namespace>` |  |
 | {doc}`llvmlibc-inline-function-decl <llvmlibc/inline-function-decl>` | Yes |
 | {doc}`llvmlibc-restrict-system-libc-headers <llvmlibc/restrict-system-libc-headers>` | Yes |
+| {doc}`llvmlibcmigrate-cpp-stdlib <llvmlibcmigrate/cpp-stdlib>` | Yes |
+| {doc}`llvmlibcmigrate-fuchsia-api <llvmlibcmigrate/fuchsia-api>` | Yes |
 | {doc}`llvmlibcmigrate-header-guard <llvmlibcmigrate/header-guard>` | Yes |
 | {doc}`llvmlibcmigrate-inline-decl <llvmlibcmigrate/inline-decl>` | Yes |
 | {doc}`llvmlibcmigrate-license-header <llvmlibcmigrate/license-header>` | Yes |

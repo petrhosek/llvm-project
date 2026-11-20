@@ -163,6 +163,20 @@ infrastructure are described first, followed by tool-specific sections.
 
   Detects malformed regex patterns defined in a single string literal.
 
+- New {doc}`llvmlibcmigrate-cpp-stdlib
+  <clang-tidy/checks/llvmlibcmigrate/cpp-stdlib>` check.
+
+  Migrates C, C++ standard library, `<lib/stdcompat/*>`, and POSIX headers,
+  types, functions, and macros to freestanding `llvm-libc` internal
+  equivalents.
+
+- New {doc}`llvmlibcmigrate-fuchsia-api
+  <clang-tidy/checks/llvmlibcmigrate/fuchsia-api>` check.
+
+  Migrates Fuchsia SDK and Zircon (`fit`, `fbl`, `zircon`, `<lib/arch/asm.h>`)
+  headers, types, functions, and macros to freestanding `llvm-libc` internal
+  equivalents.
+
 - New {doc}`llvmlibcmigrate-header-guard
   <clang-tidy/checks/llvmlibcmigrate/header-guard>` check.
 

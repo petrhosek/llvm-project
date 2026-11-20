@@ -4,7 +4,10 @@ set(LLVM_LINK_COMPONENTS
   )
 
 add_clang_library(clangTidyLLVMLibcMigrateModule STATIC
+  CppStdlibCheck.cpp
+  FuchsiaApiCheck.cpp
   HeaderGuardCheck.cpp
+  HeaderMigrationUtils.cpp
   InlineDeclCheck.cpp
   LicenseHeaderCheck.cpp
   LLVMLibcMigrateTidyModule.cpp

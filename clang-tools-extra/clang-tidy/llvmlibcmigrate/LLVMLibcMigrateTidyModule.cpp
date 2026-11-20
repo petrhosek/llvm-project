@@ -8,6 +8,8 @@
 
 #include "../ClangTidy.h"
 #include "../ClangTidyModule.h"
+#include "CppStdlibCheck.h"
+#include "FuchsiaApiCheck.h"
 #include "HeaderGuardCheck.h"
 #include "InlineDeclCheck.h"
 #include "LicenseHeaderCheck.h"
@@ -20,6 +22,9 @@ namespace {
 class LLVMLibcMigrateModule : public ClangTidyModule {
 public:
   void addCheckFactories(ClangTidyCheckFactories &CheckFactories) override {
+    CheckFactories.registerCheck<CppStdlibCheck>("llvmlibcmigrate-cpp-stdlib");
+    CheckFactories.registerCheck<FuchsiaApiCheck>(
+        "llvmlibcmigrate-fuchsia-api");
     CheckFactories.registerCheck<HeaderGuardCheck>(
         "llvmlibcmigrate-header-guard");
     CheckFactories.registerCheck<InlineDeclCheck>(
