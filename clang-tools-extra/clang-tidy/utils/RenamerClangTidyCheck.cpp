@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "RenamerClangTidyCheck.h"
+
 #include "ASTUtils.h"
 #include "clang/AST/CXXInheritance.h"
 #include "clang/AST/RecursiveASTVisitor.h"
@@ -217,6 +218,13 @@ public:
 
   bool shouldVisitImplicitCode() const { return false; }
 
+  bool TraverseSubstNonTypeTemplateParmExpr(SubstNonTypeTemplateParmExpr *) {
+    // Do not traverse the substituted argument expression inside an
+    // instantiated template body: its source location points at the template
+    // parameter token, not the template argument callsite.
+    return true;
+  }
+
   bool VisitCXXConstructorDecl(CXXConstructorDecl *Decl) {
     if (Decl->isImplicit())
       return true;
@@ -403,6 +411,7 @@ void RenamerClangTidyCheck::registerMatchers(MatchFinder *Finder) {
 
 void RenamerClangTidyCheck::registerPPCallbacks(
     const SourceManager &SM, Preprocessor *PP, Preprocessor *ModuleExpanderPP) {
+  this->PP = PP;
   ModuleExpanderPP->addPPCallbacks(
       std::make_unique<RenamerClangTidyCheckPPCallbacks>(SM, this));
 }
@@ -490,11 +499,29 @@ void RenamerClangTidyCheck::addUsage(const NamedDecl *Decl,
   // Update the stored failure with info regarding the FailureDecl.
   NamingCheckFailure &Failure = FailureIter->second;
   Failure.Info = std::move(*MaybeFailure);
+  validateFailureFixup(Failure, FailureDecl->getASTContext());
+}
 
+void RenamerClangTidyCheck::addCustomUsage(const NamingCheckId &FailureId,
+                                           FailureInfo Info,
+                                           SourceRange UsageRange,
+                                           const SourceManager &SourceMgr,
+                                           const ASTContext &Context) {
+  auto [FailureIter, NewFailure] = addUsage(FailureId, UsageRange, SourceMgr);
+  if (FailureIter == NamingCheckFailures.end() || !NewFailure)
+    return;
+
+  NamingCheckFailure &Failure = FailureIter->second;
+  Failure.Info = std::move(Info);
+  validateFailureFixup(Failure, Context);
+}
+
+void RenamerClangTidyCheck::validateFailureFixup(
+    NamingCheckFailure &Failure, const ASTContext &Context) const {
   // Don't overwrite the failure status if it was already set.
   if (!Failure.shouldFix())
     return;
-  const IdentifierTable &Idents = FailureDecl->getASTContext().Idents;
+  const IdentifierTable &Idents = Context.Idents;
   const auto CheckNewIdentifier = Idents.find(Failure.Info.Fixup);
   if (CheckNewIdentifier != Idents.end()) {
     const IdentifierInfo *Ident = CheckNewIdentifier->second;
@@ -507,6 +534,18 @@ void RenamerClangTidyCheck::addUsage(const NamedDecl *Decl,
   }
 }
 
+bool RenamerClangTidyCheck::hasRecordedUsage(
+    SourceLocation Loc, const SourceManager &SourceMgr) const {
+  if (Loc.isInvalid())
+    return false;
+  const SourceLocation FixLocation = SourceMgr.getSpellingLoc(Loc);
+  if (FixLocation.isInvalid())
+    return false;
+  return llvm::any_of(NamingCheckFailures, [&](const auto &Entry) {
+    return Entry.second.RawUsageLocs.contains(FixLocation);
+  });
+}
+
 void RenamerClangTidyCheck::check(const MatchFinder::MatchResult &Result) {
   if (!Result.SourceManager) {
     // In principle SourceManager is not null but going only by the definition
@@ -517,6 +556,8 @@ void RenamerClangTidyCheck::check(const MatchFinder::MatchResult &Result) {
   RenamerClangTidyVisitor Visitor(this, *Result.SourceManager,
                                   AggressiveDependentMemberLookup);
   Visitor.TraverseAST(*Result.Context);
+  if (TranslationUnitDecl *TU = Result.Context->getTranslationUnitDecl())
+    checkAdditionalDeclsAndUsages(TU, *Result.SourceManager, *Result.Context);
 }
 
 void RenamerClangTidyCheck::checkMacro(const Token &MacroNameTok,
@@ -575,6 +616,9 @@ getDiagnosticSuffix(const RenamerClangTidyCheck::ShouldFixStatus FixStatus,
 }
 
 void RenamerClangTidyCheck::onEndOfTranslationUnit() {
+  const bool DeduplicateFixups = shouldDeduplicateMatchingFixups();
+  llvm::DenseMap<SourceLocation, StringRef> EmittedFixups;
+
   for (const auto &[Decl, Failure] : NamingCheckFailures) {
     if (Failure.Info.KindName.empty())
       continue;
@@ -588,6 +632,12 @@ void RenamerClangTidyCheck::onEndOfTranslationUnit() {
 
       if (Failure.shouldFix()) {
         for (const auto &Loc : Failure.RawUsageLocs) {
+          if (DeduplicateFixups) {
+            const auto [It, Inserted] =
+                EmittedFixups.try_emplace(Loc, Failure.Info.Fixup);
+            if (!Inserted && It->second == Failure.Info.Fixup)
+              continue;
+          }
           // We assume that the identifier name is made of one token only. This
           // is always the case as we ignore usages in macros that could build
           // identifier names by combining multiple tokens.

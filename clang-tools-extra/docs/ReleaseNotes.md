@@ -451,6 +451,9 @@ infrastructure are described first, followed by tool-specific sections.
   - Added the {option}`AllowTrailingUnderscore`, which permits a
     single trailing underscore on any identifier.
 
+  - Fixed false positives and conflicting fixes when a non-type template
+    parameter is referenced inside an instantiated template body.
+
 - Improved {doc}`readability-named-parameter
   <clang-tidy/checks/readability/named-parameter>` check by ignoring
   standard tag types (e.g. `std::in_place_t`, `std::allocator_arg_t`,

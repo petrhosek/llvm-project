@@ -151,6 +151,35 @@ protected:
   virtual DiagInfo getDiagInfo(const NamingCheckId &ID,
                                const NamingCheckFailure &Failure) const = 0;
 
+  /// Returns the Preprocessor registered via registerPPCallbacks(), or nullptr
+  /// if preprocessor callbacks have not been registered yet.
+  Preprocessor *getPreprocessor() const { return PP; }
+
+  /// Hook invoked at the end of check() so derived classes can traverse
+  /// additional declarations or dependent AST nodes and record usages via
+  /// addUsage() or addCustomUsage().
+  virtual void checkAdditionalDeclsAndUsages(TranslationUnitDecl *TU,
+                                             const SourceManager &SM,
+                                             ASTContext &Context) {}
+
+  /// Whether onEndOfTranslationUnit() should skip emitting duplicate FixItHints
+  /// at a SourceLocation that already received an identical replacement from
+  /// another failure (for example, shared template body callsites across
+  /// multiple instantiations).
+  virtual bool shouldDeduplicateMatchingFixups() const { return false; }
+
+  /// Record a naming check failure and usage when there is no concrete target
+  /// NamedDecl (such as an unresolved dependent reference in a template or
+  /// C++20 concept).
+  void addCustomUsage(const NamingCheckId &FailureId, FailureInfo Info,
+                      SourceRange UsageRange, const SourceManager &SourceMgr,
+                      const ASTContext &Context);
+
+  /// Returns true if \p Loc (resolved to its spelling location) is already
+  /// recorded in any NamingCheckFailure's RawUsageLocs.
+  bool hasRecordedUsage(SourceLocation Loc,
+                        const SourceManager &SourceMgr) const;
+
 private:
   // Manage additions to the Failure/usage map
   //
@@ -159,8 +188,11 @@ private:
   std::pair<NamingCheckFailureMap::iterator, bool>
   addUsage(const RenamerClangTidyCheck::NamingCheckId &FailureId,
            SourceRange UsageRange, const SourceManager &SourceMgr);
+  void validateFailureFixup(NamingCheckFailure &Failure,
+                            const ASTContext &Context) const;
 
   NamingCheckFailureMap NamingCheckFailures;
+  Preprocessor *PP = nullptr;
   const bool AggressiveDependentMemberLookup;
 };
 
