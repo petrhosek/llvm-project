@@ -1,0 +1,23 @@
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/writer.h")
+  add_header_library(
+    headers
+    HDRS
+      line-buffered-sink.h
+      writer.h
+    DEPENDS
+      libc.hdr.limits_macros
+      libc.hdr.stdint_proxy
+      libc.src.__support.common
+      libc.src.__support.libc_assert
+      libc.src.__support.macros.attributes
+      libc.src.__support.macros.config
+      libc.src.__support.CPP.array
+      libc.src.__support.CPP.concepts
+      libc.src.__support.CPP.cstddef
+      libc.src.__support.CPP.initializer_list
+      libc.src.__support.CPP.limits
+      libc.src.__support.CPP.span
+      libc.src.__support.CPP.string_view
+      libc.src.__support.CPP.utility
+  )
+endif()

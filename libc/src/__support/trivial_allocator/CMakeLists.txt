@@ -1,0 +1,59 @@
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/basic-leaky-allocator.h")
+  set(trivial_allocator_deps
+    libc.hdr.sys_mman_macros
+    libc.hdr.types.size_t
+    libc.src.__support.alloc_checker
+    libc.src.__support.common
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.OSUtil.posix_syscalls
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.array
+    libc.src.__support.CPP.concepts
+    libc.src.__support.CPP.cstddef
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.memory
+    libc.src.__support.CPP.new
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.utility
+  )
+
+  add_header_library(
+    headers
+    HDRS
+      basic-leaky-allocator.h
+      basic-owning-allocator.h
+      new.h
+      page-allocator.h
+      posix.h
+      sealed-page-allocator.h
+      single-heap-allocator.h
+    DEPENDS
+      ${trivial_allocator_deps}
+  )
+
+  # Linked ONLY into standalone libc-ld.so (never into libc.a!).
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/stub-delete.cpp")
+    add_object_library(
+      stub_delete
+      SRCS
+        stub-delete.cpp
+      CXX_STANDARD
+        23
+      COMPILE_OPTIONS
+        -fPIC
+        -fno-stack-protector
+        -fsized-deallocation
+        -Wno-unused-parameter
+        -Wno-ctad-maybe-unsupported
+        -Wno-covered-switch-default
+      DEPENDS
+        libc.src.__support.CPP.cstddef
+        libc.src.__support.CPP.new
+        libc.src.__support.macros.config
+        libc.src.__support.macros.macro_utils
+    )
+  endif()
+endif()
