@@ -72,6 +72,26 @@ add_header_library(
 )
 
 add_header_library(
+  compare
+  HDRS
+    compare.h
+  DEPENDS
+    .type_traits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  concepts
+  HDRS
+    concepts.h
+  DEPENDS
+    .type_traits
+    .utility
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   functional
   HDRS
     functional.h
@@ -322,6 +342,20 @@ add_header_library(
     libc.src.__support.macros.config
 )
 
+add_header_library(
+  memory
+  HDRS
+    memory.h
+  DEPENDS
+    .new
+    .type_traits
+    .unique_ptr
+    .utility
+    libc.hdr.stdint_proxy
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
 add_object_library(
   new
   SRCS
@@ -353,6 +387,56 @@ add_header_library(
   DEPENDS
     .type_traits
     .utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  variant
+  HDRS
+    variant.h
+  DEPENDS
+    .limits
+    .type_traits
+    .utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  inplace_vector
+  HDRS
+    inplace_vector.h
+  DEPENDS
+    .initializer_list
+    .iterator
+    .type_traits
+    .utility
+    libc.hdr.types.size_t
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  ranges
+  HDRS
+    ranges.h
+  DEPENDS
+    .algorithm
+    .compare
+    .concepts
+    .functional
+    .initializer_list
+    .iterator
+    .optional
+    .span
+    .string_view
+    .tuple
+    .type_traits
+    .utility
+    libc.hdr.types.size_t
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )

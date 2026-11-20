@@ -259,3 +259,57 @@ add_libc_test(
     libc.src.__support.CPP.utility
 )
 
+add_libc_test(
+  compare_concepts_test
+  SUITE
+    libc-cpp-utils-tests
+  CXX_STANDARD
+    20
+  SRCS
+    compare_concepts_test.cpp
+  DEPENDS
+    libc.src.__support.CPP.compare
+    libc.src.__support.CPP.concepts
+)
+
+add_libc_test(
+  variant_test
+  SUITE
+    libc-cpp-utils-tests
+  CXX_STANDARD
+    20
+  SRCS
+    variant_test.cpp
+  DEPENDS
+    libc.src.__support.CPP.utility
+    libc.src.__support.CPP.variant
+)
+
+add_libc_test(
+  inplace_vector_test
+  SUITE
+    libc-cpp-utils-tests
+  CXX_STANDARD
+    20
+  SRCS
+    inplace_vector_test.cpp
+  DEPENDS
+    libc.src.__support.CPP.inplace_vector
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
+  ranges_test
+  SUITE
+    libc-cpp-utils-tests
+  CXX_STANDARD
+    23
+  SRCS
+    ranges_test.cpp
+  DEPENDS
+    libc.hdr.func.free
+    libc.src.__support.CPP.array
+    libc.src.__support.CPP.ranges
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.string
+)
