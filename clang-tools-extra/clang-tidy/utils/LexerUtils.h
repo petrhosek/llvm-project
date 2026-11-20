@@ -168,6 +168,22 @@ SourceLocation getUnifiedEndLoc(const Stmt &S, const SourceManager &SM,
 SourceLocation getLocationForNoexceptSpecifier(const FunctionDecl *FuncDecl,
                                                const SourceManager &SM);
 
+/// Advances \p Loc forward past any leading C++11 `[[...]]` attribute
+/// specifiers and (when \p SkipFriend is true) `friend` specifiers.
+SourceLocation skipLeadingAttributesAndFriend(SourceLocation Loc,
+                                              const SourceManager &SM,
+                                              const LangOptions &LangOpts,
+                                              bool SkipFriend = true);
+
+/// Returns the start location of \p FuncDecl's decl-specifier-seq, advancing
+/// past any explicit template parameter lists, C++20 template-head `requires`
+/// clauses, leading C++11 `[[...]]` attributes, and `friend` specifiers, while
+/// ignoring implicit template parameter lists synthesized for C++20 abbreviated
+/// function templates.
+SourceLocation getFunctionDeclSpecStartLoc(const FunctionDecl *FuncDecl,
+                                           const SourceManager &SM,
+                                           const LangOptions &LangOpts);
+
 } // namespace tidy::utils::lexer
 } // namespace clang
 

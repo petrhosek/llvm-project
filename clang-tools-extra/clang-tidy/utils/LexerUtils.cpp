@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "LexerUtils.h"
+#include "clang/AST/DeclTemplate.h"
+#include "clang/AST/Expr.h"
 #include "clang/Basic/SourceManager.h"
 #include <optional>
 #include <utility>
@@ -409,6 +411,104 @@ SourceLocation getLocationForNoexceptSpecifier(const FunctionDecl *FuncDecl,
         /*SkipTrailingWhitespaceAndNewLine=*/true);
 
   return {};
+}
+
+SourceLocation skipLeadingAttributesAndFriend(SourceLocation Loc,
+                                              const SourceManager &SM,
+                                              const LangOptions &LangOpts,
+                                              bool SkipFriend) {
+  SourceLocation Cur = SM.getFileLoc(Loc);
+  while (Cur.isValid()) {
+    Token Tok;
+    if (Lexer::getRawToken(Cur, Tok, SM, LangOpts, /*IgnoreWhiteSpace=*/true))
+      break;
+
+    if (SkipFriend &&
+        (Tok.is(tok::kw_friend) || getTokenName(Tok) == "friend")) {
+      const std::optional<Token> Next =
+          findNextTokenSkippingComments(Tok.getLocation(), SM, LangOpts);
+      if (!Next)
+        break;
+      Cur = Next->getLocation();
+      continue;
+    }
+
+    if (Tok.is(tok::l_square)) {
+      const std::optional<Token> Second =
+          findNextTokenSkippingComments(Tok.getLocation(), SM, LangOpts);
+      if (Second && Second->is(tok::l_square)) {
+        unsigned Depth = 2;
+        SourceLocation ScanLoc = Second->getLocation();
+        bool Balanced = false;
+        while (Depth > 0) {
+          const std::optional<Token> Inner =
+              findNextTokenSkippingComments(ScanLoc, SM, LangOpts);
+          if (!Inner || Inner->is(tok::eof))
+            break;
+          if (Inner->is(tok::l_square))
+            ++Depth;
+          else if (Inner->is(tok::r_square))
+            --Depth;
+          ScanLoc = Inner->getLocation();
+          if (Depth == 0)
+            Balanced = true;
+        }
+        if (Balanced) {
+          if (const std::optional<Token> AfterAttr =
+                  findNextTokenSkippingComments(ScanLoc, SM, LangOpts)) {
+            Cur = AfterAttr->getLocation();
+            continue;
+          }
+        }
+      }
+    }
+
+    break;
+  }
+  return Cur;
+}
+
+SourceLocation getFunctionDeclSpecStartLoc(const FunctionDecl *FuncDecl,
+                                           const SourceManager &SM,
+                                           const LangOptions &LangOpts) {
+  SourceLocation SrcBegin = SM.getFileLoc(FuncDecl->getBeginLoc());
+  const SourceLocation FuncNameLoc =
+      FuncDecl->getQualifierLoc()
+          ? SM.getFileLoc(FuncDecl->getQualifierLoc().getBeginLoc())
+          : SM.getFileLoc(FuncDecl->getLocation());
+
+  const auto AdvancePastTemplateParams = [&](const TemplateParameterList *TPL) {
+    // Skip synthesized TemplateParameterLists from C++20 abbreviated function
+    // templates (`auto` / `Concept auto` / `this auto` parameters).
+    if (!TPL || TPL->getTemplateLoc().isInvalid() ||
+        TPL->getLAngleLoc().isInvalid())
+      return;
+    if (!TPL->empty() && TPL->getParam(0)->isImplicit())
+      return;
+    SourceLocation EndLoc = SM.getFileLoc(TPL->getRAngleLoc());
+    if (const Expr *RC = TPL->getRequiresClause()) {
+      const SourceLocation RCEnd =
+          SM.getExpansionRange(RC->getEndLoc()).getEnd();
+      if (RCEnd.isValid() && SM.isBeforeInTranslationUnit(EndLoc, RCEnd))
+        EndLoc = RCEnd;
+    }
+    if (FuncNameLoc.isValid() && EndLoc.isValid() &&
+        !SM.isBeforeInTranslationUnit(EndLoc, FuncNameLoc))
+      return;
+    if (EndLoc.isValid() && (SrcBegin.isInvalid() ||
+                             SM.isBeforeInTranslationUnit(SrcBegin, EndLoc))) {
+      if (const std::optional<Token> NextToken =
+              findNextTokenSkippingComments(EndLoc, SM, LangOpts))
+        SrcBegin = NextToken->getLocation();
+    }
+  };
+
+  for (const TemplateParameterList *TPL : FuncDecl->getTemplateParameterLists())
+    AdvancePastTemplateParams(TPL);
+  AdvancePastTemplateParams(FuncDecl->getDescribedTemplateParams());
+
+  return skipLeadingAttributesAndFriend(SrcBegin, SM, LangOpts,
+                                        /*SkipFriend=*/true);
 }
 
 } // namespace clang::tidy::utils::lexer

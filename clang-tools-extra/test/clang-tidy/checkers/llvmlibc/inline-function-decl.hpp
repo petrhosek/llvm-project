@@ -1,4 +1,5 @@
-// RUN: %check_clang_tidy %s llvmlibc-inline-function-decl %t
+// RUN: %check_clang_tidy -std=c++11,c++14,c++17 %s llvmlibc-inline-function-decl %t
+// RUN: %check_clang_tidy -std=c++20-or-later -check-suffixes=,CXX20 %s llvmlibc-inline-function-decl %t
 
 #ifndef LLVM_CLANG_TOOLS_EXTRA_TEST_CLANG_TIDY_CHECKERS_LLVMLIBC_INLINEFUNCTIONDECL_H
 #define LLVM_CLANG_TOOLS_EXTRA_TEST_CLANG_TIDY_CHECKERS_LLVMLIBC_INLINEFUNCTIONDECL_H
@@ -297,7 +298,71 @@ struct HasMemberAndExplicitDefault {
 // CHECK-FIXES: LIBC_INLINE HasMemberAndExplicitDefault() = default;
 
   ~HasMemberAndExplicitDefault() = delete;
+
+  friend constexpr bool operator==(const HasMemberAndExplicitDefault &,
+                                   const HasMemberAndExplicitDefault &) {
+  // CHECK-MESSAGES: :[[@LINE-2]]:10: warning: 'operator==' must be tagged with the LIBC_INLINE macro; the macro should be placed at the beginning of the declaration [llvmlibc-inline-function-decl]
+  // CHECK-FIXES:   friend LIBC_INLINE constexpr bool operator==(const HasMemberAndExplicitDefault &,
+    return true;
+  }
+
+  friend LIBC_INLINE constexpr bool
+  operator!=(const HasMemberAndExplicitDefault &,
+             const HasMemberAndExplicitDefault &) {
+    return false;
+  }
 };
+
+[[noreturn]] inline void attrBadFunc() {
+// CHECK-MESSAGES: :[[@LINE-1]]:14: warning: 'attrBadFunc' must be tagged with the LIBC_INLINE macro; the macro should be placed at the beginning of the declaration [llvmlibc-inline-function-decl]
+// CHECK-FIXES: {{[[][[]}}noreturn]] LIBC_INLINE inline void attrBadFunc() {
+  while (true) {}
+}
+
+[[noreturn]] LIBC_INLINE void attrGoodFunc() {
+  while (true) {}
+}
+
+template <typename T>
+[[noreturn]] inline void attrTemplateBadFunc(T) {
+// CHECK-MESSAGES: :[[@LINE-1]]:14: warning: 'attrTemplateBadFunc' must be tagged with the LIBC_INLINE macro; the macro should be placed at the beginning of the declaration [llvmlibc-inline-function-decl]
+// CHECK-FIXES: {{[[][[]}}noreturn]] LIBC_INLINE inline void attrTemplateBadFunc(T) {
+  while (true) {}
+}
+
+template <typename T>
+[[noreturn]] LIBC_INLINE void attrTemplateGoodFunc(T) {
+  while (true) {}
+}
+
+#if __cplusplus >= 201703L
+template <typename T>
+struct DeducedBox {
+  T val;
+  LIBC_INLINE constexpr explicit DeducedBox(T v) : val(v) {}
+};
+
+template <typename T>
+DeducedBox(T) -> DeducedBox<T>;
+#endif
+
+#if __cplusplus >= 202002L
+template <typename T>
+  requires (sizeof(T) >= 1)
+constexpr T requiresBadFunc(T v) { return v; }
+// CHECK-MESSAGES-CXX20: :[[@LINE-1]]:1: warning: 'requiresBadFunc' must be tagged with the LIBC_INLINE macro; the macro should be placed at the beginning of the declaration [llvmlibc-inline-function-decl]
+// CHECK-FIXES-CXX20: LIBC_INLINE constexpr T requiresBadFunc(T v) { return v; }
+
+template <typename T>
+  requires (sizeof(T) >= 1)
+LIBC_INLINE constexpr T requiresGoodFunc(T v) { return v; }
+
+constexpr auto abbreviatedBadFunc(auto v) { return v; }
+// CHECK-MESSAGES-CXX20: :[[@LINE-1]]:1: warning: 'abbreviatedBadFunc' must be tagged with the LIBC_INLINE macro; the macro should be placed at the beginning of the declaration [llvmlibc-inline-function-decl]
+// CHECK-FIXES-CXX20: LIBC_INLINE constexpr auto abbreviatedBadFunc(auto v) { return v; }
+
+LIBC_INLINE constexpr auto abbreviatedGoodFunc(auto v) { return v; }
+#endif
 
 
 } // namespace issue_62746

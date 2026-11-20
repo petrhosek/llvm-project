@@ -285,6 +285,11 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`llvmlibc-inline-function-decl
+  <clang-tidy/checks/llvmlibc/inline-function-decl>` check by skipping C++17
+  deduction guides and placing `LIBC_INLINE` after C++20 template `requires`
+  clauses, leading C++11 `[[...]]` attributes, and `friend` specifiers.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 

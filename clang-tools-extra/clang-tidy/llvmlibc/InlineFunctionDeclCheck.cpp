@@ -7,39 +7,27 @@
 //===----------------------------------------------------------------------===//
 
 #include "InlineFunctionDeclCheck.h"
+
 #include "../utils/FileExtensionsUtils.h"
 #include "../utils/LexerUtils.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 
 using namespace clang::ast_matchers;
 
 namespace clang::tidy::llvm_libc {
 
-static const TemplateParameterList *
-getLastTemplateParameterList(const FunctionDecl *FuncDecl) {
-  const TemplateParameterList *ReturnList =
-      FuncDecl->getDescribedTemplateParams();
-
-  if (!ReturnList) {
-    const ArrayRef<TemplateParameterList *> TPLs =
-        FuncDecl->getTemplateParameterLists();
-
-    if (!TPLs.empty())
-      ReturnList = TPLs.back();
-  }
-
-  return ReturnList;
-}
-
 InlineFunctionDeclCheck::InlineFunctionDeclCheck(StringRef Name,
                                                  ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context) {}
 
 void InlineFunctionDeclCheck::registerMatchers(MatchFinder *Finder) {
-  // Ignore functions that have been deleted.
-  Finder->addMatcher(decl(functionDecl(unless(isDeleted()))).bind("func_decl"),
-                     this);
+  // Ignore functions that have been deleted or are C++17 deduction guides.
+  Finder->addMatcher(
+      decl(functionDecl(unless(isDeleted()), unless(cxxDeductionGuideDecl())))
+          .bind("func_decl"),
+      this);
 }
 
 void InlineFunctionDeclCheck::check(const MatchFinder::MatchResult &Result) {
@@ -49,19 +37,8 @@ void InlineFunctionDeclCheck::check(const MatchFinder::MatchResult &Result) {
   if (FuncDecl == nullptr || !FuncDecl->isInlined())
     return;
 
-  SourceLocation SrcBegin = FuncDecl->getBeginLoc();
-
-  // If we have a template parameter list, we need to skip that because the
-  // LIBC_INLINE macro must be placed after that.
-  if (const TemplateParameterList *TemplateParams =
-          getLastTemplateParameterList(FuncDecl)) {
-    SrcBegin = TemplateParams->getRAngleLoc();
-    std::optional<Token> NextToken =
-        utils::lexer::findNextTokenSkippingComments(
-            SrcBegin, *Result.SourceManager, Result.Context->getLangOpts());
-    if (NextToken)
-      SrcBegin = NextToken->getLocation();
-  }
+  const SourceLocation SrcBegin = utils::lexer::getFunctionDeclSpecStartLoc(
+      FuncDecl, *Result.SourceManager, Result.Context->getLangOpts());
 
   // Consider functions only in header files.
   if (!utils::isSpellingLocInHeaderFile(SrcBegin, *Result.SourceManager,
