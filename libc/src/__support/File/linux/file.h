@@ -43,6 +43,10 @@ class LinuxFile : public File {
 
   friend int linux_file_close(File *);
 
+  void invalidate_unlocked();
+  int reopen_path_unlocked(const char *path, FileMode file_mode);
+  int reopen_mode_unlocked(FileMode file_mode);
+
 protected:
   // For subclasses which need to do extra cleanup when the file is closed.
   LIBC_INLINE constexpr LinuxFile(int file_descriptor, uint8_t *buffer,

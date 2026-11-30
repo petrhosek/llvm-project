@@ -1,5 +1,15 @@
 add_libc_testsuite(libc-stdio-tests)
 
+set(freopen_test_os_deps "")
+if(${LIBC_TARGET_OS} STREQUAL "linux")
+  list(APPEND freopen_test_os_deps
+    libc.hdr.types.ssize_t
+    libc.src.stdio.fdopen
+    libc.src.unistd.pipe
+    libc.src.unistd.read
+  )
+endif()
+
 add_libc_test(
   freopen_test
   SUITE
@@ -8,6 +18,7 @@ add_libc_test(
     freopen_test.cpp
   DEPENDS
     libc.include.stdio
+    libc.hdr.errno_macros
     libc.hdr.fcntl_macros
     libc.hdr.stdio_macros
     libc.src.__support.CPP.scope
@@ -23,11 +34,13 @@ add_libc_test(
     libc.src.stdio.fread
     libc.src.stdio.freopen
     libc.src.stdio.fwrite
+    libc.src.stdio.remove
     libc.src.stdio.stdout
     libc.src.unistd.close
     libc.src.wchar.fwide
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
+    ${freopen_test_os_deps}
 )
 
 add_libc_test(

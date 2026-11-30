@@ -187,71 +187,90 @@ ErrorOr<LinuxFile *> create_file_from_fd(int fd, const char *mode) {
   return file;
 }
 
-int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
+static ErrorOr<int> clear_close_on_exec(int fd) {
+  auto fd_flags = linux_syscalls::fcntl(fd, F_GETFD);
+  if (!fd_flags.has_value())
+    return Error(fd_flags.error());
+  return linux_syscalls::fcntl(
+      fd, F_SETFD, reinterpret_cast<void *>(*fd_flags & ~FD_CLOEXEC));
+}
+
+void LinuxFile::invalidate_unlocked() {
+  if (fd >= 0) {
+    // POSIX: "Failure to close the file descriptor successfully shall be
+    // ignored"
+    linux_syscalls::close(fd);
+    set_fd(-1);
+  }
+  reset_stream_state_unlocked(FileMode(""));
+}
+
+int LinuxFile::reopen_path_unlocked(const char *path, FileMode file_mode) {
   flush_unlocked();
 
-  const FileMode file_mode(mode);
+  const int old_fd = get_fd();
+  if (!file_mode.is_valid()) {
+    invalidate_unlocked();
+    return EINVAL;
+  }
 
-  if (path != nullptr) {
-    int old_fd = get_fd();
+  int open_flags = map_c_mode_flags_to_linux_open_flags(file_mode);
+  // Prevent the temporary descriptor from being inherited across exec.
+  if (old_fd >= 0)
+    open_flags |= LinuxFileFlags::CLOSE_ON_EXEC;
 
-    if (!file_mode.is_valid()) {
-      if (old_fd >= 0) {
-        linux_syscalls::close(old_fd);
-        set_fd(-1);
-      }
-      reset_stream_state_unlocked(file_mode);
-      return EINVAL;
-    }
+  ErrorOr<int> new_fd =
+      linux_syscalls::open(path, open_flags, LinuxFileFlags::OPEN_MODE);
+  // If the new file fails to open, POSIX says we still have to close the old
+  // file.
+  if (!new_fd.has_value()) {
+    invalidate_unlocked();
+    return new_fd.error();
+  }
 
-    int open_flags = map_c_mode_flags_to_linux_open_flags(file_mode);
-
-    // Prevent the temporary descriptor from being inherited across exec.
-    if (old_fd >= 0)
-      open_flags |= LinuxFileFlags::CLOSE_ON_EXEC;
-
-    ErrorOr<int> new_fd =
-        linux_syscalls::open(path, open_flags, LinuxFileFlags::OPEN_MODE);
-
-    // If the new file fails to open, POSIX says we still have to close the old
-    // file.
-    if (!new_fd) {
-      if (old_fd >= 0) {
-        // POSIX: "Failure to close the file descriptor successfully shall be
-        // ignored"
-        linux_syscalls::close(old_fd);
-
-        set_fd(-1);
-      }
-      reset_stream_state_unlocked(file_mode);
-      return new_fd.error();
-    }
-
-    // Else the new file successfully opened, so we move it into the fd the old
-    // file was using if the old fd exists.
-    if (old_fd >= 0) {
-      // Preserve close-on-exec atomically when replacing the old descriptor.
-      int dup_flags =
-          file_mode.is_close_on_exec() ? LinuxFileFlags::CLOSE_ON_EXEC : 0;
-      auto dup_result = linux_syscalls::dup3(new_fd.value(), old_fd, dup_flags);
-      if (!dup_result) {
-        linux_syscalls::close(new_fd.value());
-        reset_stream_state_unlocked(file_mode);
-        return dup_result.error();
-      }
-      auto close_result = linux_syscalls::close(new_fd.value());
-      if (!close_result) {
-        reset_stream_state_unlocked(file_mode);
-        return close_result.error();
-      }
-    } else {
-      set_fd(new_fd.value());
-    }
-
+  const int opened_fd = *new_fd;
+  if (old_fd < 0) {
+    set_fd(opened_fd);
     reset_stream_state_unlocked(file_mode);
     return 0;
   }
 
+  if (opened_fd == old_fd) {
+    // old_fd was externally closed before freopen and open() reused it.
+    // dup3(fd, fd, ...) fails with EINVAL on Linux, so adjust FD_CLOEXEC
+    // directly when close-on-exec was not requested.
+    if (!file_mode.is_close_on_exec()) {
+      auto clear_res = clear_close_on_exec(old_fd);
+      if (!clear_res.has_value()) {
+        invalidate_unlocked();
+        return clear_res.error();
+      }
+    }
+    reset_stream_state_unlocked(file_mode);
+    return 0;
+  }
+
+  // Preserve close-on-exec atomically when replacing the old descriptor.
+  int dup_flags =
+      file_mode.is_close_on_exec() ? LinuxFileFlags::CLOSE_ON_EXEC : 0;
+  auto dup_result = linux_syscalls::dup3(opened_fd, old_fd, dup_flags);
+  if (!dup_result.has_value()) {
+    linux_syscalls::close(opened_fd);
+    invalidate_unlocked();
+    return dup_result.error();
+  }
+
+  auto close_result = linux_syscalls::close(opened_fd);
+  if (!close_result.has_value()) {
+    invalidate_unlocked();
+    return close_result.error();
+  }
+
+  reset_stream_state_unlocked(file_mode);
+  return 0;
+}
+
+int LinuxFile::reopen_mode_unlocked(FileMode file_mode) {
   if (!file_mode.is_valid())
     return EINVAL;
 
@@ -261,7 +280,7 @@ int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
   auto result = linux_syscalls::fcntl(fd, F_GETFL);
   if (!result.has_value())
     return EBADF;
-  int fd_flags = result.value();
+  const int fd_flags = *result;
 
   if ((LinuxFileFlags::is_file_descriptor_opened_in_read_only(fd_flags) &&
        file_mode.write_allowed()) ||
@@ -270,16 +289,27 @@ int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
     return EBADF;
   }
 
-  bool do_seek = false;
   bool has_append_flag = LinuxFileFlags::file_has_append_flag(fd_flags);
+  if (file_mode.is_append() && !has_append_flag) {
+    auto probe_seek = linux_file_seek(this, 0, SEEK_CUR);
+    if (!probe_seek.has_value())
+      return probe_seek.error();
+  }
+
+  // Defer flushing until after descriptor, mode, and seekability validation so
+  // a failed freopen(nullptr, ...) leaves the original stream and its buffer
+  // intact.
+  flush_unlocked();
 
   if (file_mode.is_append() && !has_append_flag) {
+    auto seek_result = linux_file_seek(this, 0, SEEK_END);
+    if (!seek_result.has_value())
+      return seek_result.error();
     if (!linux_syscalls::fcntl(fd, F_SETFL,
                                reinterpret_cast<void *>(fd_flags | O_APPEND))
              .has_value()) {
       return EBADF;
     }
-    do_seek = true;
   } else if (!file_mode.is_append() && has_append_flag) {
     if (!linux_syscalls::fcntl(fd, F_SETFL,
                                reinterpret_cast<void *>(fd_flags & ~O_APPEND))
@@ -289,13 +319,14 @@ int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
   }
 
   reset_stream_state_unlocked(file_mode);
-
-  if (do_seek) {
-    auto seek_result = linux_file_seek(this, 0, SEEK_END);
-    if (!seek_result.has_value())
-      return seek_result.error();
-  }
   return 0;
+}
+
+int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
+  const FileMode file_mode(mode);
+  if (path != nullptr)
+    return reopen_path_unlocked(path, file_mode);
+  return reopen_mode_unlocked(file_mode);
 }
 
 bool is_linux_file(const File *f) {
